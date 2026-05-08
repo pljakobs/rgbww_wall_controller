@@ -1,0 +1,89 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "ESP32-S3 JTAG (USB) Attach",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/out/Esp32/esp32s3/debug/build/app.out",
+      "cwd": "${workspaceFolder}",
+      "MIMode": "gdb",
+      "miDebuggerPath": "/opt/esp32/tools/xtensa-esp-elf-gdb/12.1_20231023/xtensa-esp-elf-gdb/bin/xtensa-esp32s3-elf-gdb",
+      "miDebuggerServerAddress": "localhost:3333",
+      "externalConsole": false,
+      "stopAtEntry": false,
+      "preLaunchTask": "openocd esp32s3 usb-jtag",
+      "postDebugTask": "stop openocd",
+      "setupCommands": [
+        {
+          "description": "Enable GDB pretty printing",
+          "text": "-enable-pretty-printing",
+          "ignoreFailures": true
+        },
+        {
+          "description": "Halt target on attach",
+          "text": "monitor reset halt",
+          "ignoreFailures": true
+        },
+        {
+          "description": "Set a temporary breakpoint in app_main",
+          "text": "tbreak app_main",
+          "ignoreFailures": true
+        },
+        {
+          "description": "Continue to first breakpoint",
+          "text": "continue",
+          "ignoreFailures": true
+        }
+      ]
+    },
+    {
+      "name": "ESP32-S3 GDB Stub (Crash Attach)",
+      "type": "cppdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/out/Esp32/esp32s3/debug/build/app.out",
+      "cwd": "${workspaceFolder}",
+      "MIMode": "gdb",
+      "targetArchitecture": "arm",
+      "miDebuggerPath": "/opt/esp32/tools/xtensa-esp-elf-gdb/12.1_20231023/xtensa-esp-elf-gdb/bin/xtensa-esp32s3-elf-gdb",
+      "externalConsole": false,
+      "stopAtEntry": false,
+      "stopAtConnect": true,
+      "launchCompleteCommand": "None",
+      "customLaunchSetupCommands": [
+        {
+          "description": "Disable thread event tracking (bare-metal target)",
+          "text": "set remote thread-events off",
+          "ignoreFailures": false
+        },
+        {
+          "description": "Set serial baud rate",
+          "text": "set serial baud 115200",
+          "ignoreFailures": false
+        },
+        {
+          "description": "Connect to halted gdbstub over UART",
+          "text": "target remote /dev/serial/by-id/usb-1a86_USB_Serial-if00-port0",
+          "ignoreFailures": false
+        },
+        {
+          "description": "Flush register cache after connect",
+          "text": "flushregs",
+          "ignoreFailures": true
+        }
+      ],
+      "setupCommands": [
+        {
+          "description": "Enable GDB pretty printing",
+          "text": "-enable-pretty-printing",
+          "ignoreFailures": true
+        },
+        {
+          "description": "Make sure target is in stopped state",
+          "text": "interrupt",
+          "ignoreFailures": true
+        }
+      ]
+    }
+  ]
+}

@@ -7,10 +7,18 @@
 
 class Controllers {
 public:
+    enum class HostType {
+        UNKNOWN,
+        ALIAS,
+        CONTROLLER,
+        WALLPANEL,
+    };
+
     struct Entry {
         uint32_t id = 0;
         String name;
         String ip;
+        HostType hostType = HostType::UNKNOWN;
         int ttl = 0;
         bool online = false;
     };
@@ -20,8 +28,11 @@ public:
     /// Update semantics:
     /// - name/ip are only replaced when non-empty values are provided.
     /// - ttl/online are always refreshed from the incoming ttl.
-    void addOrUpdate(uint32_t id, const String& name, const String& ip, int ttl);
+    void addOrUpdate(uint32_t id, const String& name, const String& ip, int ttl, HostType hostType = HostType::UNKNOWN);
     void removeExpired(int elapsedSeconds);
+
+    static HostType hostTypeFromString(const String& value);
+    static String hostTypeToString(HostType value);
 
     size_t size() const
     {

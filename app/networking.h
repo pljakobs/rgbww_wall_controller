@@ -106,6 +106,11 @@ public:
         station_disconnected_callback_ = std::move(callback);
     }
 
+    void setLogCollectorDiscoveredCallback(std::function<void(const String&, uint16_t)> callback)
+    {
+        log_collector_discovered_callback_ = std::move(callback);
+    }
+
     /// Fired (on the main task) whenever the neighbour list changes due to mDNS activity.
     void setNeighboursChangedCallback(std::function<void()> callback)
     {
@@ -146,6 +151,9 @@ private:
     std::function<void(const BssList&)> scan_completed_callback_;
     std::function<void()> connected_callback_;
     std::function<void()> station_disconnected_callback_;
+    std::function<void(const String&, uint16_t)> log_collector_discovered_callback_;
     Controllers controllers_;
     mdnsHandler mdns_service_{controllers_};
+    String last_log_collector_host_;
+    uint16_t last_log_collector_port_ = 0;
 };

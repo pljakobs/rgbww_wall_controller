@@ -2,6 +2,14 @@
 
 #include <cstdint>
 
+// Trigger a gdbstub breakpoint from anywhere (ENABLE_GDB=1 builds only).
+// The device halts and waits for GDB to attach over UART.
+#ifdef ENABLE_GDB
+#define GDB_BREAKPOINT() __asm__ volatile("break 1, 15")
+#else
+#define GDB_BREAKPOINT() do {} while(0)
+#endif
+
 namespace lightinator::policy {
 
 constexpr int kDefaultBrightnessPercent = 80;

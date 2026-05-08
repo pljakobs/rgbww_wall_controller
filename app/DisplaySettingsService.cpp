@@ -168,8 +168,10 @@ DisplaySettings loadDisplaySettings(AppConfig* cfg)
     }
 
     AppConfig::Root root(*cfg);
+    AppConfig::Network network(*cfg);
     settings.brightness = static_cast<int>(root.display.getBrightness());
     settings.timeout = static_cast<int>(root.display.getTimeout());
+    settings.rsyslogEnabled = network.rsyslog.getEnabled();
     settings.touchStablePressMs = static_cast<uint16_t>(root.display.getTouchStablePressMs());
 
     if (hasStoredCalibration(root)) {
@@ -186,14 +188,19 @@ DisplaySettings loadDisplaySettings(AppConfig* cfg)
     return settings;
 }
 
-void loadUiSettings(AppConfig* cfg, int& brightness, int& timeout)
+void loadUiSettings(AppConfig* cfg, int& brightness, int& timeout, bool& rsyslogEnabled)
 {
     const DisplaySettings settings = loadDisplaySettings(cfg);
     brightness = settings.brightness;
     timeout = settings.timeout;
+    rsyslogEnabled = settings.rsyslogEnabled;
 }
 
-bool saveDisplaySettings(AppConfig* cfg, HardwareInitService& hw, int brightness, int timeout)
+bool saveDisplaySettings(AppConfig* cfg,
+                         HardwareInitService& hw,
+                         int brightness,
+                         int timeout,
+                         bool rsyslogEnabled)
 {
     if (cfg == nullptr) {
         return false;
@@ -207,9 +214,16 @@ bool saveDisplaySettings(AppConfig* cfg, HardwareInitService& hw, int brightness
     }
 
     AppConfig::Root root(*cfg);
+    AppConfig::Network network(*cfg);
     if (auto update = root.update()) {
         update.display.setBrightness(static_cast<uint8_t>(brightness));
         update.display.setTimeout(timeout);
+    } else {
+        return false;
+    }
+
+    if (auto networkUpdate = network.update()) {
+        networkUpdate.rsyslog.setEnabled(rsyslogEnabled);
     } else {
         return false;
     }

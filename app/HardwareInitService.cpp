@@ -16,11 +16,11 @@ static constexpr gpio_num_t BACKLIGHT_GPIO  = GPIO_NUM_38;
 static constexpr ledc_mode_t BACKLIGHT_LEDC_MODE = LEDC_LOW_SPEED_MODE;
 static constexpr ledc_timer_t BACKLIGHT_LEDC_TIMER = LEDC_TIMER_0;
 static constexpr ledc_channel_t BACKLIGHT_LEDC_CHANNEL = LEDC_CHANNEL_0;
-static constexpr ledc_timer_bit_t BACKLIGHT_LEDC_RESOLUTION = LEDC_TIMER_13_BIT;
+static constexpr ledc_timer_bit_t BACKLIGHT_LEDC_RESOLUTION = LEDC_TIMER_10_BIT;
 static constexpr uint32_t BACKLIGHT_LEDC_MAX_DUTY = (1U << BACKLIGHT_LEDC_RESOLUTION) - 1U;
 static constexpr uint32_t BACKLIGHT_FADE_UP_MS = 250;
 static constexpr uint32_t BACKLIGHT_FADE_DOWN_MS = 2000;
-static constexpr uint32_t DIMMED_DUTY_PERCENT = 50;
+static constexpr uint32_t DIMMED_DUTY_PERCENT = 15;
 static constexpr uint16_t   DISPLAY_WIDTH   = 480;
 static constexpr uint16_t   DISPLAY_HEIGHT  = 480;
 static constexpr gpio_num_t TOUCH_SDA_GPIO  = GPIO_NUM_19;
@@ -80,12 +80,17 @@ HardwareCapabilities HardwareInitService::init(const HardwareInitOptions& option
     backlightDimmed_ = false;
     swallowWakeTouch_ = false;
     lastTouchUs_ = esp_timer_get_time();
+    tapCount_ = 0;
+    lastTapTimeUs_ = 0;
+    boostEndTimeUs_ = 0;
+    savedBrightnessPercent_ = brightnessPercent_;
+    touchWasPressed_ = false;
 
     const ledc_timer_config_t timerConfig = {
         .speed_mode = BACKLIGHT_LEDC_MODE,
         .duty_resolution = BACKLIGHT_LEDC_RESOLUTION,
         .timer_num = BACKLIGHT_LEDC_TIMER,
-        .freq_hz = 5000,
+        .freq_hz = 2000,
         .clk_cfg = LEDC_AUTO_CLK,
         .deconfigure = false,
     };
@@ -196,11 +201,39 @@ bool HardwareInitService::readTouch(int16_t* x, int16_t* y)
 {
     const bool pressed = touch_driver_gt911_read(x, y);
     const int64_t nowUs = esp_timer_get_time();
+    const bool releasedNow = touchWasPressed_ && !pressed;
+
+    // Check if temporary brightness boost has expired
+    if (boostEndTimeUs_ > 0 && nowUs >= boostEndTimeUs_) {
+        boostEndTimeUs_ = 0;
+        setBacklightBrightness(savedBrightnessPercent_);
+    }
+
+    // Triple-tap detection: count only tap release edges within 500ms.
+    if (releasedNow) {
+        const int64_t timeSinceLastTap = nowUs - lastTapTimeUs_;
+        // Reset tap counter if more than 500ms since last tap
+        if (timeSinceLastTap > 500000LL) {
+            tapCount_ = 0;
+        }
+        tapCount_++;
+        lastTapTimeUs_ = nowUs;
+        if (tapCount_ >= 3) {
+            // Triple-tap detected: boost to 80% for 5 seconds
+            if (boostEndTimeUs_ <= 0) {
+                savedBrightnessPercent_ = brightnessPercent_;
+            }
+            setBacklightBrightness(80);
+            boostEndTimeUs_ = nowUs + 5000000LL;  // 5 seconds
+            tapCount_ = 0;
+        }
+    }
 
     if (swallowWakeTouch_) {
         if (!pressed) {
             swallowWakeTouch_ = false;
         }
+        touchWasPressed_ = pressed;
         return false;
     }
 
@@ -220,14 +253,17 @@ bool HardwareInitService::readTouch(int16_t* x, int16_t* y)
             lastTouchUs_ = nowUs;
             applyBacklightOutput(true);
         }
+        touchWasPressed_ = pressed;
         return false;
     }
 
     if (pressed) {
         lastTouchUs_ = nowUs;
+        touchWasPressed_ = pressed;
         return true;
     }
 
+    touchWasPressed_ = pressed;
     return false;
 }
 

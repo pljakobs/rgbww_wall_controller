@@ -235,7 +235,7 @@ Code review issues (maintainability + clarity):
 
 
 add features:
-  from ~/devel/esp_rgbww_firmware, copy ./include/MultiOutputStream.h and ./include/udpSyslogStream.h and wire those in to the app including a configuration settings page
+  ✅ fixed: from ~/devel/esp_rgbww_firmware, copied ./include/MultiOutputStream.h and ./include/udpSyslogStream.h; wired UDP syslog service with hardcoded config (192.168.29.5, hostname "wall-panel"); integrated MultiOutputStream and SyslogService into startup; hooked drainPreNetBuffer() to GotIP callback so pre-network buffered messages are delivered in order
   
 later:
 
@@ -353,3 +353,25 @@ Qeuestion:
   - sming itself is not thread safe (everything happens in the event loop)
   - pushing the lvgl rendering to 2nd core needs specific message passing
 Decision: deferred
+
+Feature:
+from ../esp-rgbww-firmware copy 
+- include/MultiOutputStream
+- include/udpSyslogStream
+in ../esp-rgbww-firmware, check how to wire those components together
+for now, hard configure udpSyslogStream to send to 192.168.29.5 with hostname "wall-panel"
+
+
+Actuall application functionality:
+This device is a wall panel controller for the Lightinator series of Light fixtures. It finds it's neighbours using mDNS and the /hosts API endpoint that the discovered controllers expose.
+- all devices, including the wall panel, have a synchronized copy of the "Groups", "Scenes"
+- controllers have a local set of Presets 
+
+At startup, the wall panel should
+- build up it's own "hosts" list in app-data
+- connect to the first host and copy it's groups and scenes to it's own ConfigDB
+
+- The UI has to provide a way to select a controller from the hosts list
+- display a page with color swatches for all presets on that controller
+- when the user switches to a different controller, the color swatches change.
+- example at ../esp_rgb_webapp2/src/components/cards/colorPickerSections/favoriteSection.vue 

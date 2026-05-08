@@ -6,8 +6,8 @@ ESP_VARIANT := esp32s3
 
 ## Use explicit component search paths.
 ## Components are vendored as local submodules under Components/.
-## The esp-iot-solution LCD components (esp_lcd_st7701, esp_lcd_panel_io_additions)
-## are fetched as a sparse-clone under libs/esp-iot-solution.
+## Third-party submodule compatibility changes follow Sming's native patch flow
+## under Components/.patches.
 ## Optionally use GUITION-specific sdkconfig additions (for example OPI PSRAM).
 ## If sdkconfig.custom is absent we fall back to Sming defaults.
 ifneq (,$(wildcard $(CURDIR)/sdkconfig.custom))
@@ -18,7 +18,9 @@ HWCONFIG=partitions
 
 export COMPONENT_SEARCH_DIRS := \
     $(CURDIR)/Components \
-    $(CURDIR)/libs
+    $(CURDIR)/libs \
+    $(CURDIR)/../esp_rgbww_firmware/Components
+
 
 ESP_IOT_LCD_DIR := $(CURDIR)/Components/esp-iot-solution/components/display/lcd
 ifneq (,$(wildcard $(ESP_IOT_LCD_DIR)))
@@ -30,7 +32,11 @@ LVGL_RUNTIME_ADAPTER_DIR := $(if $(wildcard $(CURDIR)/Components/lvgl_runtime_ad
 export COMPONENT_SEARCH_DIRS += \
     $(LVGL_RUNTIME_ADAPTER_DIR)
 
-COMPONENT_DEPENDS := esp_lcd_adapter touch_driver_gt911 lvglCpp ConfigDB ArduinoJson6 MDNS LittleFS
+COMPONENT_DEPENDS := esp_lcd_adapter touch_driver_gt911 lvglCpp ConfigDB ArduinoJson6 MDNS LittleFS HuffmanCodec
+
+# Keep make gdb robust across USB serial adapters.
+COM_SPEED_GDB ?= 115200
+
 
 ## esp_lcd and esp_psram are added to the Sming SDK_COMPONENTS list in
 ## /opt/sming/Sming/Arch/Esp32/Components/esp32/component.mk so they are
@@ -67,4 +73,5 @@ COMPONENT_SRCDIRS := \
     src/Arch/$(SMING_ARCH)
 
 COMPONENT_INCDIRS := \
+    include \
     $(COMPONENT_SRCDIRS)

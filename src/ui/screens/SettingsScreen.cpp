@@ -16,7 +16,7 @@ void SettingsScreen::setOnCloseRequested(std::function<void()> callback)
     onCloseRequested_ = std::move(callback);
 }
 
-void SettingsScreen::setOnSaveRequested(std::function<bool(int brightness, int timeout)> callback)
+void SettingsScreen::setOnSaveRequested(std::function<bool(int brightness, int timeout, bool rsyslogEnabled)> callback)
 {
     onSaveRequested_ = std::move(callback);
 }
@@ -31,12 +31,14 @@ void SettingsScreen::setOnOpenTouchCalibrationRequested(std::function<void()> ca
     onOpenTouchCalibrationRequested_ = std::move(callback);
 }
 
-void SettingsScreen::setInitialValues(int brightness, int timeout)
+void SettingsScreen::setInitialValues(int brightness, int timeout, bool rsyslogEnabled)
 {
     brightness_ = brightness;
     timeout_ = timeout;
+    rsyslogEnabled_ = rsyslogEnabled;
     initialBrightness_ = brightness;
     initialTimeout_ = timeout;
+    initialRsyslogEnabled_ = rsyslogEnabled;
 }
 
 void SettingsScreen::mount(lv_obj_t* parent)
@@ -109,6 +111,26 @@ void SettingsScreen::mount(lv_obj_t* parent)
     lv_obj_set_style_text_font(calibrationLabel, theme_.fonts.contentSubheader, 0);
     lv_obj_center(calibrationLabel);
 
+    lv_obj_t* rsyslogRow = lv_obj_create(body);
+    lv_obj_set_width(rsyslogRow, lv_pct(100));
+    lv_obj_set_height(rsyslogRow, LV_SIZE_CONTENT);
+    lv_obj_set_style_bg_opa(rsyslogRow, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(rsyslogRow, 0, 0);
+    lv_obj_set_style_pad_all(rsyslogRow, 0, 0);
+    lv_obj_set_flex_flow(rsyslogRow, LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(rsyslogRow, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+
+    lv_obj_t* rsyslogLabel = lv_label_create(rsyslogRow);
+    lv_label_set_text_static(rsyslogLabel, "Remote Syslog");
+    lv_obj_set_style_text_font(rsyslogLabel, theme_.fonts.contentSubheader, 0);
+    lv_obj_set_style_text_color(rsyslogLabel, theme_.colors.contentFg, 0);
+
+    rsyslogSwitch_ = lv_switch_create(rsyslogRow);
+    if (rsyslogEnabled_) {
+        lv_obj_add_state(rsyslogSwitch_, LV_STATE_CHECKED);
+    }
+    lv_obj_add_event_cb(rsyslogSwitch_, onRsyslogSwitchEvent, LV_EVENT_VALUE_CHANGED, this);
+
     statusLabel_ = lv_label_create(body);
     lv_label_set_text_static(statusLabel_, "");
     lv_obj_set_style_text_font(statusLabel_, theme_.fonts.content, 0);
@@ -170,7 +192,16 @@ void SettingsScreen::onCancelButtonEvent(lv_event_t* event)
 
     self->brightness_ = self->initialBrightness_;
     self->timeout_ = self->initialTimeout_;
+    self->rsyslogEnabled_ = self->initialRsyslogEnabled_;
     self->emitBrightnessPreview(true);
+
+    if (self->rsyslogSwitch_) {
+        if (self->rsyslogEnabled_) {
+            lv_obj_add_state(self->rsyslogSwitch_, LV_STATE_CHECKED);
+        } else {
+            lv_obj_clear_state(self->rsyslogSwitch_, LV_STATE_CHECKED);
+        }
+    }
 
     if (self->onCloseRequested_) {
         self->onCloseRequested_();
@@ -205,11 +236,25 @@ void SettingsScreen::onOpenCalibrationEvent(lv_event_t* event)
     self->onOpenTouchCalibrationRequested_();
 }
 
+void SettingsScreen::onRsyslogSwitchEvent(lv_event_t* event)
+{
+    auto* self = static_cast<SettingsScreen*>(lv_event_get_user_data(event));
+    if (self == nullptr || self->rsyslogSwitch_ == nullptr) {
+        return;
+    }
+    self->rsyslogEnabled_ = lv_obj_has_state(self->rsyslogSwitch_, LV_STATE_CHECKED);
+}
+
 void SettingsScreen::refreshValueLabels()
 {
     if (brightnessValueLabel_ != nullptr) {
-        char brightnessText[32] = {0};
-        std::snprintf(brightnessText, sizeof(brightnessText), "%d%%", brightness_);
+        // Mirrors brightnessToDuty() in HardwareInitService (10-bit, max 1023)
+        constexpr uint32_t kMaxDuty = (1U << 10) - 1U;
+        const uint32_t duty = (brightness_ <= 0) ? 0U
+                            : (brightness_ >= 100) ? kMaxDuty
+                            : static_cast<uint32_t>((static_cast<uint64_t>(brightness_) * kMaxDuty) / 100U);
+        char brightnessText[64] = {0};
+        std::snprintf(brightnessText, sizeof(brightnessText), "%d%% (duty: %lu)", brightness_, static_cast<unsigned long>(duty));
         lv_label_set_text(brightnessValueLabel_, brightnessText);
     }
 
@@ -247,7 +292,7 @@ bool SettingsScreen::saveSettings(bool closeOnSuccess)
 {
     bool saved = true;
     if (onSaveRequested_) {
-        saved = onSaveRequested_(brightness_, timeout_);
+        saved = onSaveRequested_(brightness_, timeout_, rsyslogEnabled_);
     }
 
     if (statusLabel_ != nullptr) {

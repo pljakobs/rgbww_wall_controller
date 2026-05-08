@@ -152,7 +152,7 @@
             },
             "port":{
               "type":"integer",
-              "default":514
+              "default":5514
             }
           }
         },

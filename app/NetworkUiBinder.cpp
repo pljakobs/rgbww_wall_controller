@@ -4,21 +4,28 @@
 #include <vector>
 
 #include "AppPolicy.h"
+#include "ControllerSyncService.h"
 #include "ui/screens/NetworkInfoScreen.h"
 
 static const char* BINDER_TAG = "NetUiBinder";
 
 namespace lightinator {
 
-static void push_network_state(ui::AppUi& ui, AppWIFI& wifi)
+static std::vector<ui::screens::NetworkInfoScreen::Neighbour>
+collect_neighbours_snapshot(AppWIFI& wifi)
 {
-    ui.setNetworkInfo(wifi.isConnected(), wifi.ipAddress(), wifi.netmask(), wifi.gateway());
-
     std::vector<ui::screens::NetworkInfoScreen::Neighbour> neighbours;
     for (const auto& n : wifi.visibleNeighbours()) {
         neighbours.push_back({n.name, n.ip});
     }
-    ui.setNeighbours(neighbours);
+    return neighbours;
+}
+
+static void push_network_state(ui::AppUi& ui, AppWIFI& wifi)
+{
+    ui.setNetworkInfo(wifi.isConnected(), wifi.ipAddress(), wifi.netmask(), wifi.gateway());
+
+    ui.setNeighbours(collect_neighbours_snapshot(wifi));
 }
 
 void NetworkUiBinder::bind()
@@ -38,6 +45,9 @@ void NetworkUiBinder::bind()
 
     wifi_.setConnectedCallback([this]() {
         runtime_.runOnUiThread([this]() { push_network_state(ui_, wifi_); });
+        if (controllerSync_) {
+            controllerSync_->onConnectivityChanged();
+        }
         if (wifiFlow_) {
             wifiFlow_->onWifiConnected();
         }
@@ -45,6 +55,9 @@ void NetworkUiBinder::bind()
 
     wifi_.setStationDisconnectedCallback([this]() {
         runtime_.runOnUiThread([this]() { push_network_state(ui_, wifi_); });
+        if (controllerSync_) {
+            controllerSync_->onConnectivityChanged();
+        }
         if (wifiFlow_) {
             wifiFlow_->onWifiDisconnected();
         }
@@ -66,13 +79,19 @@ void NetworkUiBinder::syncState()
 
 void NetworkUiBinder::pushNeighboursOnUiThread()
 {
-    runtime_.runOnUiThread([this]() {
-        std::vector<ui::screens::NetworkInfoScreen::Neighbour> neighbours;
-        for (const auto& n : wifi_.visibleNeighbours()) {
-            neighbours.push_back({n.name, n.ip});
-        }
+    // Build a snapshot before touching LVGL to keep lock-holding work small.
+    // This reduces contention and avoids doing dynamic container work while
+    // the UI mutex is held in a callback-driven networking path.
+    auto neighbours = collect_neighbours_snapshot(wifi_);
+    runtime_.runOnUiThread([this, neighbours = std::move(neighbours)]() {
         ui_.setNeighbours(neighbours);
     });
+
+    // Keep discovery-driven sync aligned with the same debounce window so
+    // mDNS bursts don't repeatedly trigger expensive sync cycles.
+    if (controllerSync_) {
+        controllerSync_->onDiscoveryChanged();
+    }
 }
 
 } // namespace lightinator

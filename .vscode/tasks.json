@@ -1,0 +1,52 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "build esp32 gdb",
+      "type": "shell",
+      "command": "make",
+      "args": ["SMING_ARCH=Esp32", "ENABLE_GDB=1"],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "openocd esp32s3 usb-jtag",
+      "type": "shell",
+      "command": "/opt/esp32/tools/openocd-esp32/v0.12.0-esp32-20230921/openocd-esp32/bin/openocd",
+      "args": [
+        "-f",
+        "/opt/esp32/tools/openocd-esp32/v0.12.0-esp32-20230921/openocd-esp32/share/openocd/scripts/board/esp32s3-builtin.cfg"
+      ],
+      "isBackground": true,
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": {
+        "owner": "openocd",
+        "fileLocation": "absolute",
+        "pattern": {
+          "regexp": "^(.*)$",
+          "message": 1
+        },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Listening on port",
+          "endsPattern": "Listening on port 3333 for gdb connections"
+        }
+      }
+    },
+    {
+      "label": "stop openocd",
+      "type": "shell",
+      "command": "pkill",
+      "args": [
+        "-f",
+        "openocd-esp32.*esp32s3-builtin.cfg"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

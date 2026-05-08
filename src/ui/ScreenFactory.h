@@ -11,8 +11,10 @@
 #include "ui/core/UiTheme.h"
 #include "ui/UiStateStore.h"
 #include "ui/screens/ColorPickerScreen.h"
+#include "ui/screens/ControllerSelectionScreen.h"
 #include "ui/screens/MainScreen.h"
 #include "ui/screens/NetworkInfoScreen.h"
+#include "ui/screens/PresetsScreen.h"
 #include "ui/screens/ThemePreviewScreen.h"
 #include "ui/screens/ThemeSelectorScreen.h"
 #include "ui/screens/WifiConfigScreen.h"
@@ -35,8 +37,8 @@ public:
                   std::function<bool(const core::UiTheme&)> onSaveTheme,
                   std::function<std::vector<core::UiTheme>()> onThemeList,
                   std::function<void(const core::UiTheme&)> onApplyTheme,
-                  std::function<void(int&, int&)> onLoadSettings,
-                  std::function<bool(int, int)> onSaveSettings,
+                  std::function<void(int&, int&, bool&)> onLoadSettings,
+                  std::function<bool(int, int, bool)> onSaveSettings,
                   std::function<void(int)> onPreviewBrightness,
                   std::function<bool(const core::TouchCalibrationCapture&)> onSaveTouchCalibration);
 
@@ -45,6 +47,8 @@ public:
     std::unique_ptr<screens::MainScreen> createMainScreen(
         std::function<void()> onOpenColorPicker,
         std::function<void()> onOpenNetworkInfo,
+        std::function<void()> onOpenControllerSelection,
+        std::function<void()> onOpenPresets,
         std::function<void()> onOpenThemePreview);
 
     std::unique_ptr<screens::ColorPickerScreen> createColorPickerScreen(
@@ -52,6 +56,14 @@ public:
 
     std::unique_ptr<screens::NetworkInfoScreen> createNetworkInfoScreen(
         std::function<void()> onClose);
+
+    std::unique_ptr<screens::ControllerSelectionScreen> createControllerSelectionScreen(
+        std::function<void()> onClose,
+        std::function<void(const String&)> onSelectController);
+
+    std::unique_ptr<screens::PresetsScreen> createPresetsScreen(
+        std::function<void()> onClose,
+        std::function<void(const String&)> onPresetSelected);
 
     std::unique_ptr<screens::WifiConfigScreen> createWifiConfigScreen();
 
@@ -84,8 +96,8 @@ private:
     std::function<bool(const core::UiTheme&)> onSaveTheme_;
     std::function<std::vector<core::UiTheme>()> onThemeList_;
     std::function<void(const core::UiTheme&)> onApplyTheme_;
-    std::function<void(int&, int&)> onLoadSettings_;
-    std::function<bool(int, int)> onSaveSettings_;
+    std::function<void(int&, int&, bool&)> onLoadSettings_;
+    std::function<bool(int, int, bool)> onSaveSettings_;
     std::function<void(int)> onPreviewBrightness_;
     std::function<bool(const core::TouchCalibrationCapture&)> onSaveTouchCalibration_;
 };

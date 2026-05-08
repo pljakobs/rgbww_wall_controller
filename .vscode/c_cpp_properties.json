@@ -1,0 +1,32 @@
+{
+    "configurations": [
+        {
+            "name": "ESP32S3",
+            "includePath": [
+                "${workspaceFolder}/**",
+                "/opt/sming/Sming/**",
+                "/opt/esp-idf-5.2/components/**",
+                "/home/pjakobs/devel/esp_rgbww_firmware/**"
+            ],
+            "defines": [
+                "ESP32",
+                "ESP32S3",
+                "ARCH_ESP32"
+            ],
+            "compilerPath": "/opt/esp32/tools/xtensa-esp-elf/esp-13.2.0_20230928/xtensa-esp-elf/bin/xtensa-esp32s3-elf-g++",
+            "cStandard": "c17",
+            "cppStandard": "gnu++17",
+            "intelliSenseMode": "gcc-x64",
+            "browse": {
+                "path": [
+                    "${workspaceFolder}",
+                    "/opt/sming/Sming",
+                    "/opt/esp-idf-5.2/components",
+                    "/home/pjakobs/devel/esp_rgbww_firmware"
+                ],
+                "limitSymbolsToIncludedHeaders": true
+            }
+        }
+    ],
+    "version": 4
+}

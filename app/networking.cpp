@@ -99,6 +99,21 @@ void AppWIFI::init()
 {
     debug_i("AppWIFI::init");
 
+    mdns_service_.setLogCollectorDiscoveredCallback([this](const String& host, uint16_t port) {
+        if(host.length() == 0) {
+            return;
+        }
+        if(host == last_log_collector_host_ && port == last_log_collector_port_) {
+            return;
+        }
+        last_log_collector_host_ = host;
+        last_log_collector_port_ = port;
+        debug_i("AppWIFI::init mdns collector update host=%s port=%u", host.c_str(), static_cast<unsigned>(port));
+        if(log_collector_discovered_callback_) {
+            log_collector_discovered_callback_(host, port);
+        }
+    });
+
     if(!WifiStation.isEnabled()) {
         WifiStation.enable(true, true);
     }
@@ -254,7 +269,7 @@ void AppWIFI::STAGotIP(IpAddress ip, IpAddress mask, IpAddress gateway)
         AppConfig::Network network(cfg_);
         const uint32_t id = static_cast<uint32_t>(system_get_chip_id());
         const String host = network.mdns.getName().length() > 0 ? network.mdns.getName() : makeDefaultDeviceName();
-        controllers_.addOrUpdate(id, host, ip.toString(), -1);
+        controllers_.addOrUpdate(id, host, ip.toString(), -1, Controllers::HostType::WALLPANEL);
     }
 
     if(new_connection_) {

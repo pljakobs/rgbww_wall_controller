@@ -41,8 +41,6 @@ namespace {
 
 constexpr uint32_t kInitializationDelayMs = 50;
 constexpr size_t kMaximumRenderPasses = 16384;
-constexpr int16_t kTabInset = 10;
-constexpr int16_t kBodyInset = 24;
 
 lightinator::HardwareInitService hardware;
 std::unique_ptr<AppConfig> config;
@@ -219,53 +217,91 @@ void drawText(Graphics::SceneObject& scene, int16_t x, int16_t y,
     text.commit(scene);
 }
 
+void drawMenuItem(
+    Graphics::SceneObject& scene,
+    int16_t rowY,
+    const String& label,
+    bool active)
+{
+    constexpr Graphics::Color kMenuItemIdle = Graphics::makeColor(33, 32, 33);
+    constexpr Graphics::Color kMenuItemActive = Graphics::makeColor(58, 61, 58);
+    constexpr Graphics::Color kMenuBorder = Graphics::makeColor(49, 53, 49);
+
+    const int16_t rowX = lightinator::ui::WallPanelShell::kMenuRowX;
+    const int16_t rowWidth = lightinator::ui::WallPanelShell::kMenuRowWidth;
+    const int16_t rowHeight = lightinator::ui::WallPanelShell::kMenuRowHeight;
+    scene.fillRect(rowX, rowY, rowWidth, rowHeight,
+        active ? kMenuItemActive : kMenuItemIdle);
+    scene.fillRect(rowX, rowY + rowHeight - 1, rowWidth, 1, kMenuBorder);
+    scene.fillRect(rowX + 8, rowY + 10, 8, 18, Graphics::Color::White);
+    drawText(scene, rowX + 26, rowY + 9, 2, Graphics::Color::White, label);
+}
+
 void composeScene(Graphics::SceneObject& scene)
 {
-    const auto favoritesSelected = shell.activeTab() == lightinator::ui::ShellTab::Favorites;
-    const auto lightsSelected = shell.activeTab() == lightinator::ui::ShellTab::Lights;
-    const auto contentY = lightinator::ui::WallPanelShell::kHeaderHeight +
-        lightinator::ui::WallPanelShell::kTabHeight;
+    const int16_t headerHeight = lightinator::ui::WallPanelShell::kHeaderHeight;
+    const bool favoritesSelected =
+        shell.activeTab() == lightinator::ui::ShellTab::Favorites;
 
-    scene.clear(Graphics::makeColor(10, 17, 22));
-    scene.fillRect(0, 0, shell.kWidth, shell.kHeaderHeight,
-        Graphics::makeColor(23, 45, 53));
-    drawText(scene, 24, 24, 3, Graphics::Color::White, F("LIGHTINATOR"));
+    scene.clear(Graphics::makeColor(8, 16, 8));
+    scene.fillRect(0, 0, shell.kWidth, headerHeight,
+        Graphics::makeColor(24, 43, 51));
+    scene.fillRect(0, headerHeight - 2, shell.kWidth, 2,
+        Graphics::makeColor(86, 112, 126));
 
-    scene.fillRect(0, shell.kHeaderHeight, shell.kWidth, shell.kTabHeight,
-        Graphics::makeColor(17, 29, 36));
+    scene.drawLine(20, 20, 42, 20, Graphics::Color::White);
+    scene.drawLine(20, 30, 42, 30, Graphics::Color::White);
+    scene.drawLine(20, 40, 42, 40, Graphics::Color::White);
 
-    scene.fillRoundRect(kTabInset, shell.kHeaderHeight + 8,
-        shell.kWidth / 2 - (kTabInset * 2), shell.kTabHeight - 16, 8,
-        favoritesSelected ? Graphics::makeColor(15, 127, 119)
-                           : Graphics::makeColor(36, 53, 60));
-    scene.fillRoundRect(shell.kWidth / 2 + kTabInset, shell.kHeaderHeight + 8,
-        shell.kWidth / 2 - (kTabInset * 2), shell.kTabHeight - 16, 8,
-        lightsSelected ? Graphics::makeColor(15, 127, 119)
-                       : Graphics::makeColor(36, 53, 60));
-    drawText(scene, 68, shell.kHeaderHeight + 27, 2, Graphics::Color::White, F("Favorites"));
-    drawText(scene, shell.kWidth / 2 + 84, shell.kHeaderHeight + 27,
-        2, Graphics::Color::White, F("Lights"));
-
-    const int16_t bodyHeight = shell.kHeight - contentY;
-    scene.fillRoundRect(kBodyInset, contentY + 22,
-        shell.kWidth - (kBodyInset * 2), bodyHeight - 46, 14,
-        Graphics::makeColor(18, 31, 38));
+    const int16_t statusX = shell.kWidth - 28;
+    scene.drawCircle(statusX, 30, 10, Graphics::Color::White);
+    scene.fillCircle(statusX, 30, 4, Graphics::Color::White);
+    drawText(scene, 58, 22, 2, Graphics::Color::White, F("Lightinator"));
 
     if (favoritesSelected) {
-        drawText(scene, 56, contentY + 118, 3, Graphics::makeColor(142, 211, 202),
+        drawText(scene, 56, headerHeight + 118, 3, Graphics::makeColor(142, 211, 202),
             F("No favorites yet"));
-        drawText(scene, 50, contentY + 178, 2, Graphics::Color::White,
+        drawText(scene, 50, headerHeight + 178, 2, Graphics::Color::White,
             F("Controller discovery is coming next."));
-        drawText(scene, 66, contentY + 212, 2, Graphics::Color::White,
+        drawText(scene, 66, headerHeight + 212, 2, Graphics::Color::White,
             F("Saved favorites will appear here."));
     } else {
-        drawText(scene, 94, contentY + 118, 3, Graphics::makeColor(142, 211, 202),
+        drawText(scene, 94, headerHeight + 118, 3, Graphics::makeColor(142, 211, 202),
             F("No lights yet"));
-        drawText(scene, 52, contentY + 178, 2, Graphics::Color::White,
+        drawText(scene, 52, headerHeight + 178, 2, Graphics::Color::White,
             F("Controller and light selection"));
-        drawText(scene, 72, contentY + 212, 2, Graphics::Color::White,
+        drawText(scene, 72, headerHeight + 212, 2, Graphics::Color::White,
             F("will be added in a later step."));
     }
+
+    if (!shell.menuOpen()) {
+        return;
+    }
+
+    scene.fillRect(
+        0,
+        headerHeight,
+        lightinator::ui::WallPanelShell::kMenuWidth,
+        shell.kHeight - headerHeight,
+        Graphics::makeColor(25, 28, 25));
+    scene.fillRect(
+        lightinator::ui::WallPanelShell::kMenuWidth - 2,
+        headerHeight,
+        2,
+        shell.kHeight - headerHeight,
+        Graphics::makeColor(49, 53, 49));
+
+    drawMenuItem(
+        scene,
+        lightinator::ui::WallPanelShell::kMenuRowTop,
+        F("Favorites"),
+        favoritesSelected);
+    drawMenuItem(
+        scene,
+        lightinator::ui::WallPanelShell::kMenuRowTop +
+            lightinator::ui::WallPanelShell::kMenuRowStep,
+        F("Lights"),
+        !favoritesSelected);
 }
 
 bool renderSceneToCompletion(const Graphics::SceneObject& scene)

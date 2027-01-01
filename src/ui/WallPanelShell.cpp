@@ -2,36 +2,71 @@
 
 namespace lightinator::ui {
 
-ShellTab WallPanelShell::tabAt(int16_t x, int16_t y) const
+WallPanelShell::TouchTarget WallPanelShell::targetAt(int16_t x, int16_t y) const
 {
-    const int16_t tabBottom = kHeaderHeight + kTabHeight;
-    if (y < kHeaderHeight || y >= tabBottom || x < 0 || x >= kWidth) {
-        return ShellTab::Favorites;
+    if (x >= kBurgerLeft && x <= kBurgerRight &&
+        y >= kBurgerTop && y <= kBurgerBottom) {
+        return TouchTarget::Burger;
     }
-    return (x < static_cast<int16_t>(kWidth / 2)) ? ShellTab::Favorites : ShellTab::Lights;
+
+    if (!menuOpen_ || y < kHeaderHeight) {
+        return TouchTarget::None;
+    }
+
+    if (x >= kMenuRowX && x < kMenuRowX + kMenuRowWidth) {
+        if (y >= kMenuRowTop && y < kMenuRowTop + kMenuRowHeight) {
+            return TouchTarget::Favorites;
+        }
+        if (y >= kMenuRowTop + kMenuRowStep &&
+            y < kMenuRowTop + kMenuRowStep + kMenuRowHeight) {
+            return TouchTarget::Lights;
+        }
+    }
+
+    if (x >= kMenuWidth) {
+        return TouchTarget::OutsideMenu;
+    }
+    return TouchTarget::None;
 }
 
 bool WallPanelShell::updateTouch(bool pressed, int16_t x, int16_t y)
 {
     if (pressed && !touched_) {
-        touchedAValidTab_ =
-            y >= kHeaderHeight && y < (kHeaderHeight + kTabHeight) &&
-            x >= 0 && x < static_cast<int16_t>(kWidth);
-        if (touchedAValidTab_) {
-            touchedTab_ = tabAt(x, y);
-        }
+        touchedTarget_ = targetAt(x, y);
     }
 
     if (!pressed && touched_) {
-        const bool validRelease = touchedAValidTab_ &&
-            y >= kHeaderHeight && y < (kHeaderHeight + kTabHeight) &&
-            x >= 0 && x < static_cast<int16_t>(kWidth) &&
-            tabAt(x, y) == touchedTab_;
-        const bool changed = validRelease && activeTab_ != touchedTab_;
-        if (validRelease) {
-            activeTab_ = touchedTab_;
+        const TouchTarget releasedTarget = targetAt(x, y);
+        const bool completedTap = touchedTarget_ != TouchTarget::None &&
+            releasedTarget == touchedTarget_;
+        bool changed = false;
+
+        if (completedTap) {
+            switch (touchedTarget_) {
+            case TouchTarget::Burger:
+                menuOpen_ = !menuOpen_;
+                changed = true;
+                break;
+            case TouchTarget::Favorites:
+                menuOpen_ = false;
+                activeTab_ = ShellTab::Favorites;
+                changed = true;
+                break;
+            case TouchTarget::Lights:
+                menuOpen_ = false;
+                activeTab_ = ShellTab::Lights;
+                changed = true;
+                break;
+            case TouchTarget::OutsideMenu:
+                menuOpen_ = false;
+                changed = true;
+                break;
+            case TouchTarget::None:
+                break;
+            }
         }
-        touchedAValidTab_ = false;
+
+        touchedTarget_ = TouchTarget::None;
         touched_ = false;
         return changed;
     }

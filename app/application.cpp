@@ -1,7 +1,7 @@
 #include <SmingCore.h>
 #include <esp_flash.h>
-#include <esp_heap_caps.h>
 #include <esp_log.h>
+#include <esp_memory_utils.h>
 #include <esp_private/esp_psram_extram.h>
 #include <esp_psram.h>
 #include <esp_rom_spiflash.h>
@@ -16,6 +16,7 @@
 #include <Storage/Debug.h>
 #include <app-config.h>
 
+#include "DriverFramebufferImage.h"
 #include "HardwareInitService.h"
 #include "RenderPassLoop.h"
 #include "WallPanelApiServer.h"
@@ -38,8 +39,6 @@ esp_rom_spiflash_chip_t g_rom_flashchip = {};
 
 namespace {
 
-using HeapPixelBuffer = std::unique_ptr<uint16_t[], void (*)(void*)>;
-
 constexpr uint32_t kInitializationDelayMs = 50;
 constexpr size_t kMaximumRenderPasses = 16384;
 constexpr int16_t kTabInset = 10;
@@ -52,10 +51,9 @@ WallPanelApiServer wallPanelApi;
 lightinator::ui::WallPanelShell shell;
 Timer touchTimer;
 
-HeapPixelBuffer frameBuffer(nullptr, heap_caps_free);
-std::unique_ptr<Graphics::MemoryImageObject> frameImage;
+lightinator::ui::ShellFramebuffer shellFramebuffer;
+std::unique_ptr<lightinator::ui::DriverFramebufferImage> frameImage;
 std::unique_ptr<Graphics::Surface> frameSurface;
-std::unique_ptr<uint16_t[]> rowBuffer;
 bool redrawQueued = false;
 bool drawInProgress = false;
 bool storageMounted = false;
@@ -144,32 +142,59 @@ lightinator::HardwareInitOptions loadHardwareOptions()
     return options;
 }
 
-bool ensureFrameBuffers(uint16_t width, uint16_t height)
+bool ensureFrameBuffers(display_driver_t* driver)
 {
-    if (frameBuffer && frameImage && frameSurface && rowBuffer) {
-        const auto size = frameImage->getSize();
-        return size.w == width && size.h == height;
+    if (shellFramebuffer.isBound() && frameImage && frameSurface) {
+        return true;
     }
 
     frameSurface.reset();
     frameImage.reset();
-    rowBuffer.reset();
-    frameBuffer.reset();
+    shellFramebuffer.reset();
 
-    const size_t frameBytes = static_cast<size_t>(width) * height * sizeof(uint16_t);
-    frameBuffer.reset(static_cast<uint16_t*>(
-        heap_caps_malloc(frameBytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
-    if (!frameBuffer) {
-        ESP_LOGE(TAG, "Unable to allocate %u-byte panel frame",
-            static_cast<unsigned>(frameBytes));
+    if (display_driver_get_width(driver) != lightinator::ui::ShellFramebuffer::kWidth ||
+        display_driver_get_height(driver) != lightinator::ui::ShellFramebuffer::kHeight) {
+        ESP_LOGE(TAG, "Display driver is not configured for the full shell");
         return false;
     }
 
-    rowBuffer = std::make_unique<uint16_t[]>(width);
-    frameImage = std::make_unique<Graphics::MemoryImageObject>(
-        Graphics::PixelFormat::RGB565, Graphics::Size(width, height));
-    if (!rowBuffer || !frameImage || !frameImage->isValid()) {
-        ESP_LOGE(TAG, "Unable to allocate Sming-Graphics frame");
+    void* driverFramebuffer = nullptr;
+    const esp_err_t result =
+        display_driver_guition_4848s040_get_framebuffer(
+            driver,
+            &driverFramebuffer);
+    if (result != ESP_OK || driverFramebuffer == nullptr) {
+        ESP_LOGE(
+            TAG,
+            "Unable to obtain the display driver's framebuffer: %s",
+            esp_err_to_name(result));
+        return false;
+    }
+
+    const auto lastByte =
+        static_cast<const uint8_t*>(driverFramebuffer) +
+        shellFramebuffer.byteCount() - 1;
+    if (!esp_ptr_external_ram(driverFramebuffer) ||
+        !esp_ptr_external_ram(lastByte)) {
+        ESP_LOGE(
+            TAG,
+            "Display framebuffer is not entirely backed by external RAM");
+        return false;
+    }
+
+    if (!shellFramebuffer.bind(
+            driverFramebuffer,
+            shellFramebuffer.byteCount(),
+            lightinator::ui::ShellFramebuffer::Storage::ExternalDriver)) {
+        ESP_LOGE(TAG, "Display framebuffer is not a full shell frame");
+        return false;
+    }
+
+    frameImage =
+        std::make_unique<lightinator::ui::DriverFramebufferImage>(
+            shellFramebuffer);
+    if (!frameImage) {
+        ESP_LOGE(TAG, "Unable to create the driver-backed image target");
         return false;
     }
 
@@ -263,26 +288,6 @@ bool renderSceneToCompletion(const Graphics::SceneObject& scene)
     return true;
 }
 
-bool copySceneToFrame()
-{
-    Graphics::Location row{};
-    row.dest = Graphics::Rect(0, 0, shell.kWidth, 1);
-    for (uint16_t y = 0; y < shell.kHeight; ++y) {
-        row.source = Graphics::Rect(0, y, shell.kWidth, 1);
-        const size_t copied = frameImage->readPixels(
-            row, Graphics::PixelFormat::RGB565, rowBuffer.get(), shell.kWidth);
-        const size_t expected = static_cast<size_t>(shell.kWidth) * sizeof(uint16_t);
-        if (copied != expected) {
-            ESP_LOGE(TAG, "Sming-Graphics copied %u bytes for a %u-byte row",
-                static_cast<unsigned>(copied), static_cast<unsigned>(expected));
-            return false;
-        }
-        memcpy(&frameBuffer[static_cast<size_t>(y) * shell.kWidth],
-            rowBuffer.get(), expected);
-    }
-    return true;
-}
-
 bool drawShell()
 {
     if (drawInProgress) {
@@ -296,14 +301,14 @@ bool drawShell()
         drawInProgress = false;
         return false;
     }
-    if (!ensureFrameBuffers(shell.kWidth, shell.kHeight)) {
+    if (!ensureFrameBuffers(driver)) {
         drawInProgress = false;
         return false;
     }
 
     Graphics::SceneObject scene(Graphics::Size(shell.kWidth, shell.kHeight), F("PanelShell"));
     composeScene(scene);
-    if (!renderSceneToCompletion(scene) || !copySceneToFrame()) {
+    if (!renderSceneToCompletion(scene)) {
         drawInProgress = false;
         return false;
     }
@@ -312,7 +317,7 @@ bool drawShell()
         sizeof(uint16_t);
     const esp_err_t flushResult = display_driver_flush(
         driver, 0, 0, shell.kWidth - 1, shell.kHeight - 1,
-        frameBuffer.get(), frameBytes);
+        shellFramebuffer.data(), frameBytes);
     if (flushResult != ESP_OK) {
         ESP_LOGE(TAG, "Panel frame flush failed: %d", static_cast<int>(flushResult));
         drawInProgress = false;

@@ -11,23 +11,86 @@ void favoritesStartAtHome()
 {
     lightinator::ui::WallPanelShell shell;
     assert(shell.activeTab() == lightinator::ui::ShellTab::Favorites);
+    assert(!shell.menuOpen());
 }
 
-void lightsAreReachableByACompleteTap()
+void originalHeaderAndDrawerGeometryIsPreserved()
 {
     lightinator::ui::WallPanelShell shell;
-    shell.updateTouch(true, 360, 72);
+
+    assert(shell.kWidth == 480);
+    assert(shell.kHeight == 480);
+    assert(lightinator::ui::WallPanelShell::kHeaderHeight == 64);
+    assert(lightinator::ui::WallPanelShell::kMenuWidth == 190);
+    assert(lightinator::ui::WallPanelShell::kMenuRowX == 10);
+    assert(lightinator::ui::WallPanelShell::kMenuRowWidth == 168);
+    assert(lightinator::ui::WallPanelShell::kMenuRowHeight == 38);
+    assert(lightinator::ui::WallPanelShell::kMenuRowTop == 82);
+    assert(lightinator::ui::WallPanelShell::kMenuRowStep == 48);
+}
+
+void burgerOpensAndClosesTheOriginalDrawer()
+{
+    lightinator::ui::WallPanelShell shell;
+
+    shell.updateTouch(true, 20, 20);
+    assert(!shell.menuOpen());
+    assert(shell.updateTouch(false, 20, 20));
+    assert(shell.menuOpen());
+
+    shell.updateTouch(true, 42, 30);
+    assert(shell.updateTouch(false, 42, 30));
+    assert(!shell.menuOpen());
+}
+
+void lightsAreReachableFromTheBurgerMenu()
+{
+    lightinator::ui::WallPanelShell shell;
+    shell.updateTouch(true, 20, 20);
+    shell.updateTouch(false, 20, 20);
+    assert(shell.menuOpen());
+
+    const int16_t lightsRowY =
+        lightinator::ui::WallPanelShell::kMenuRowTop +
+        lightinator::ui::WallPanelShell::kMenuRowStep;
+    shell.updateTouch(true, 80, lightsRowY + 20);
     assert(shell.activeTab() == lightinator::ui::ShellTab::Favorites);
-    assert(shell.updateTouch(false, 360, 72));
+    assert(shell.updateTouch(false, 80, lightsRowY + 20));
     assert(shell.activeTab() == lightinator::ui::ShellTab::Lights);
+    assert(!shell.menuOpen());
+
+    shell.updateTouch(true, 20, 20);
+    shell.updateTouch(false, 20, 20);
+    shell.updateTouch(true, 80, lightinator::ui::WallPanelShell::kMenuRowTop + 20);
+    assert(shell.updateTouch(
+        false,
+        80,
+        lightinator::ui::WallPanelShell::kMenuRowTop + 20));
+    assert(shell.activeTab() == lightinator::ui::ShellTab::Favorites);
 }
 
-void aDragThroughATabDoesNotNavigate()
+void aDragThroughTheMenuDoesNotNavigate()
 {
     lightinator::ui::WallPanelShell shell;
-    shell.updateTouch(true, 360, 72);
-    assert(!shell.updateTouch(false, 100, 300));
+    shell.updateTouch(true, 20, 20);
+    shell.updateTouch(false, 20, 20);
+
+    shell.updateTouch(true, 80, 150);
+    assert(!shell.updateTouch(false, 80, 300));
     assert(shell.activeTab() == lightinator::ui::ShellTab::Favorites);
+    assert(shell.menuOpen());
+}
+
+void tappingOutsideTheDrawerDismissesIt()
+{
+    lightinator::ui::WallPanelShell shell;
+    shell.updateTouch(true, 20, 20);
+    shell.updateTouch(false, 20, 20);
+    assert(shell.menuOpen());
+
+    shell.updateTouch(true, 300, 200);
+    assert(shell.updateTouch(false, 300, 200));
+    assert(!shell.menuOpen());
 }
 
 void renderPassesContinueUntilComplete()
@@ -76,6 +139,10 @@ void fullScreenShellFrameUsesOnlyDriverBackedExternalStorage()
     assert(framebuffer.isBound());
     assert(framebuffer.data() == driverFramebuffer);
     assert(framebuffer.byteCount() == lightinator::ui::ShellFramebuffer::kByteCount);
+    assert(lightinator::ui::ShellFramebuffer::kWidth ==
+        lightinator::ui::WallPanelShell::kWidth);
+    assert(lightinator::ui::ShellFramebuffer::kHeight ==
+        lightinator::ui::WallPanelShell::kHeight);
 }
 
 void shellFrameRejectsInternalOrNonDriverStorage()
@@ -111,8 +178,11 @@ void shellFrameRejectsTruncatedDriverStorage()
 int main()
 {
     favoritesStartAtHome();
-    lightsAreReachableByACompleteTap();
-    aDragThroughATabDoesNotNavigate();
+    originalHeaderAndDrawerGeometryIsPreserved();
+    burgerOpensAndClosesTheOriginalDrawer();
+    lightsAreReachableFromTheBurgerMenu();
+    aDragThroughTheMenuDoesNotNavigate();
+    tappingOutsideTheDrawerDismissesIt();
     renderPassesContinueUntilComplete();
     stalledRenderingIsReportedAsFailure();
     wakingTouchIsConsumedUntilRelease();

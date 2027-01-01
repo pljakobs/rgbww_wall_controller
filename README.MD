@@ -7,14 +7,14 @@ Sming.
 
 - The active panel UI uses Sming-Graphics. The previous LVGL screens remain in
   the repository for reference but are excluded from the firmware build.
-- Favorites is the startup tab and is always shown after a reboot.
-- Lights is available beside Favorites. Both tabs currently show explicit
+- Favorites is the startup page and is always shown after a reboot.
+- Lights is available from the header menu. Both pages currently show explicit
   deferred-content states until controller discovery is implemented.
-- Tapping a tab on release navigates only when the gesture starts and ends in
-  the same tab.
+- Tapping a menu item on release navigates only when the gesture starts and
+  ends on the same item.
 - Display dimming still uses the stored brightness and inactivity timeout. A
   touch that wakes a dimmed panel is consumed until release, so it cannot also
-  select a tab.
+  select a menu item.
 - Browser-based Wi-Fi setup remains available at `/` or `/setup` on the panel's
   local HTTP server.
 
@@ -57,10 +57,11 @@ Detailed class relationships, event flows, and extension patterns are documented
 
 ## Shell Navigation
 
-The 480x480 panel has a fixed header and a two-tab row. Favorites is the home
-tab. Tapping Lights switches to its placeholder page; tapping Favorites returns.
-The shell deliberately reports that controller and content data are deferred
-rather than presenting an apparently working empty menu.
+The 480x480 panel retains the fixed 64px header and left-side menu layout.
+Favorites is the home page. Opening the header menu and tapping Lights switches
+to its placeholder page; selecting Favorites returns. The shell deliberately
+reports that controller and content data are deferred rather than presenting
+an apparently working empty menu.
 
 Scene composition is owned by `app/application.cpp`. Rendering continues until
 Sming-Graphics completes every pass. If rendering or flush completion fails,

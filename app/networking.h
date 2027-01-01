@@ -27,8 +27,8 @@ public:
 
     void init();
 
-    void connect(String ssid, String pass, bool new_con = false);
-    void connect(String ssid, bool new_con = false);
+    bool connect(String ssid, String pass, bool new_con = false);
+    bool connect(String ssid, bool new_con = false);
 
     CONNECTION_STATUS get_con_status() const
     {

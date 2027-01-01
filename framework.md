@@ -1,6 +1,13 @@
 # Lightinator Framework Overview
 
-This document describes the current architecture of the UI/application stack in rgbww_wall_panel.
+The active wall-panel shell is implemented with Sming-Graphics and composed in
+`app/application.cpp`. Its navigation state is the small
+`ui::WallPanelShell` model in `src/ui/WallPanelShell.*`. Favorites is the startup
+tab; Lights is reachable by a complete tap on its tab. Scene rendering must
+finish all passes before the panel framebuffer is flushed.
+
+The LVGL architecture below is retained as parked reference code. It is not
+linked into the current firmware, and new shell work must not reactivate it.
 
 ## Design Rules
 

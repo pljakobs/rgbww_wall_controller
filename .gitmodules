@@ -25,3 +25,6 @@
 	path = Components/lvglCpp
 	url = https://github.com/dev-board-tech/lvglCpp.git
 	ignore = dirty
+[submodule "Components/Sming-Graphics"]
+	path = Components/Sming-Graphics
+	url = https://github.com/mikee47/Sming-Graphics.git

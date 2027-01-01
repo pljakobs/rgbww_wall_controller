@@ -4,11 +4,12 @@
 #include <Data/Stream/DataSourceStream.h>
 #include <SmingCore.h>
 
+#include "WifiProvisioningPage.h"
+
 extern "C" {
 #include "display_driver_guition_4848s040/display_driver_guition_4848s040.h"
 #include "esp_lcd_adapter/esp_lcd_adapter.h"
 #include "esp_heap_caps.h"
-#include "lvgl_runtime_adapter/lvgl_runtime_adapter.h"
 }
 
 namespace {
@@ -218,9 +219,7 @@ uint16_t* captureFramebufferSnapshot(uint16_t& width, uint16_t& height)
         return nullptr;
     }
 
-    lvgl_runtime_adapter_lock();
     memcpy(snapshot, framebuffer, bytes);
-    lvgl_runtime_adapter_unlock();
     return snapshot;
 }
 
@@ -259,8 +258,16 @@ void WallPanelApiServer::start(uint16_t port)
     debug_i("%s listening on port %u", kApiTag, static_cast<unsigned>(port));
 }
 
+void WallPanelApiServer::setWifiConnectHandler(std::function<bool(const String&, const String&)> handler)
+{
+    wifiConnectHandler_ = std::move(handler);
+}
+
 void WallPanelApiServer::initRoutes()
 {
+    paths.set(F("/"), HttpPathDelegate(&WallPanelApiServer::onSetupPage, this));
+    paths.set(F("/setup"), HttpPathDelegate(&WallPanelApiServer::onSetupPage, this));
+    paths.set(F("/connect"), HttpPathDelegate(&WallPanelApiServer::onWifiConnect, this));
     paths.set(F("/ping"), HttpPathDelegate(&WallPanelApiServer::onPing, this));
     paths.set(F("/info"), HttpPathDelegate(&WallPanelApiServer::onInfo, this));
     paths.set(F("/screenshot"), HttpPathDelegate(&WallPanelApiServer::onScreenshot, this));
@@ -271,8 +278,87 @@ void WallPanelApiServer::initRoutes()
 void WallPanelApiServer::setCorsHeaders(HttpResponse& response)
 {
     response.setHeader(F("Access-Control-Allow-Origin"), F("*"));
-    response.setHeader(F("Access-Control-Allow-Methods"), F("GET, OPTIONS"));
+    response.setHeader(F("Access-Control-Allow-Methods"), F("GET, POST, OPTIONS"));
     response.setHeader(F("Access-Control-Allow-Headers"), F("Content-Type"));
+}
+
+void WallPanelApiServer::onSetupPage(HttpRequest& request, HttpResponse& response)
+{
+    if(request.method == HTTP_OPTIONS) {
+        response.code = HTTP_STATUS_NO_CONTENT;
+        setCorsHeaders(response);
+        response.sendString(String::nullstr);
+        return;
+    }
+    if(request.method != HTTP_GET) {
+        response.code = HTTP_STATUS_METHOD_NOT_ALLOWED;
+        setCorsHeaders(response);
+        response.sendString(F("Method not allowed"));
+        return;
+    }
+
+    setCorsHeaders(response);
+    response.setHeader(F("Cache-Control"), F("no-store"));
+    response.setContentType(F("text/html; charset=utf-8"));
+    response.code = HTTP_STATUS_OK;
+    response.sendString(kWifiProvisioningPage);
+}
+
+void WallPanelApiServer::onWifiConnect(HttpRequest& request, HttpResponse& response)
+{
+    if(request.method == HTTP_OPTIONS) {
+        response.code = HTTP_STATUS_NO_CONTENT;
+        setCorsHeaders(response);
+        response.sendString(String::nullstr);
+        return;
+    }
+    if(request.method != HTTP_POST) {
+        response.code = HTTP_STATUS_METHOD_NOT_ALLOWED;
+        setCorsHeaders(response);
+        response.sendString(F("Method not allowed"));
+        return;
+    }
+
+    setCorsHeaders(response);
+    response.setContentType(MIME_JSON);
+    if(!WifiAccessPoint.isEnabled() || WifiStation.isConnected()) {
+        response.code = HTTP_STATUS_FORBIDDEN;
+        response.sendString(F("{\"ok\":false,\"error\":\"Wi-Fi setup is only available while the setup AP is active\"}"));
+        return;
+    }
+    if(!wifiConnectHandler_) {
+        response.code = HTTP_STATUS_SERVICE_UNAVAILABLE;
+        response.sendString(F("{\"ok\":false,\"error\":\"Wi-Fi setup is unavailable\"}"));
+        return;
+    }
+
+    const String body = request.getBody();
+    DynamicJsonDocument doc(256);
+    const auto parseError = deserializeJson(doc, body);
+    if(parseError) {
+        response.code = HTTP_STATUS_BAD_REQUEST;
+        response.sendString(F("{\"ok\":false,\"error\":\"Invalid JSON body\"}"));
+        return;
+    }
+
+    const char* ssidText = doc["ssid"] | "";
+    const char* passwordText = doc["password"] | "";
+    const String ssid(ssidText);
+    const String password(passwordText);
+    if(ssid.length() == 0 || ssid.length() > 32 || password.length() > 64) {
+        response.code = HTTP_STATUS_BAD_REQUEST;
+        response.sendString(F("{\"ok\":false,\"error\":\"SSID or password length is invalid\"}"));
+        return;
+    }
+
+    if(!wifiConnectHandler_(ssid, password)) {
+        response.code = HTTP_STATUS_INTERNAL_SERVER_ERROR;
+        response.sendString(F("{\"ok\":false,\"error\":\"Could not start Wi-Fi connection\"}"));
+        return;
+    }
+
+    response.code = HTTP_STATUS_OK;
+    response.sendString(F("{\"ok\":true}"));
 }
 
 void WallPanelApiServer::onPing(HttpRequest& request, HttpResponse& response)

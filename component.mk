@@ -77,6 +77,7 @@ COMPONENT_SRCFILES := \
     app/mdnsHandler.cpp \
     app/HardwareInitService.cpp \
     app/WallPanelApiServer.cpp \
+    app/DriverFramebufferImage.cpp \
     src/ui/WallPanelShell.cpp
 
 COMPONENT_INCDIRS := \

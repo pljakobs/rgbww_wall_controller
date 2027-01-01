@@ -1,6 +1,7 @@
 #include <cassert>
 
 #include "RenderPassLoop.h"
+#include "ShellFramebuffer.h"
 #include "WakeTouchGuard.h"
 #include "ui/WallPanelShell.h"
 
@@ -63,6 +64,48 @@ void wakingTouchIsConsumedUntilRelease()
     assert(guard.accept(true));
 }
 
+void fullScreenShellFrameUsesOnlyDriverBackedExternalStorage()
+{
+    uint16_t driverFramebuffer[lightinator::ui::ShellFramebuffer::kPixelCount] = {};
+    lightinator::ui::ShellFramebuffer framebuffer;
+
+    assert(framebuffer.bind(
+        driverFramebuffer,
+        sizeof(driverFramebuffer),
+        lightinator::ui::ShellFramebuffer::Storage::ExternalDriver));
+    assert(framebuffer.isBound());
+    assert(framebuffer.data() == driverFramebuffer);
+    assert(framebuffer.byteCount() == lightinator::ui::ShellFramebuffer::kByteCount);
+}
+
+void shellFrameRejectsInternalOrNonDriverStorage()
+{
+    uint16_t framebufferBytes[lightinator::ui::ShellFramebuffer::kPixelCount] = {};
+    lightinator::ui::ShellFramebuffer framebuffer;
+
+    assert(!framebuffer.bind(
+        framebufferBytes,
+        sizeof(framebufferBytes),
+        lightinator::ui::ShellFramebuffer::Storage::Internal));
+    assert(!framebuffer.bind(
+        framebufferBytes,
+        sizeof(framebufferBytes),
+        lightinator::ui::ShellFramebuffer::Storage::ExternalPanelOwned));
+    assert(!framebuffer.isBound());
+}
+
+void shellFrameRejectsTruncatedDriverStorage()
+{
+    uint16_t driverFramebuffer[lightinator::ui::ShellFramebuffer::kPixelCount] = {};
+    lightinator::ui::ShellFramebuffer framebuffer;
+
+    assert(!framebuffer.bind(
+        driverFramebuffer,
+        lightinator::ui::ShellFramebuffer::kByteCount - 2,
+        lightinator::ui::ShellFramebuffer::Storage::ExternalDriver));
+    assert(!framebuffer.isBound());
+}
+
 } // namespace
 
 int main()
@@ -73,5 +116,8 @@ int main()
     renderPassesContinueUntilComplete();
     stalledRenderingIsReportedAsFailure();
     wakingTouchIsConsumedUntilRelease();
+    fullScreenShellFrameUsesOnlyDriverBackedExternalStorage();
+    shellFrameRejectsInternalOrNonDriverStorage();
+    shellFrameRejectsTruncatedDriverStorage();
     return 0;
 }

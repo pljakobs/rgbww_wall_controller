@@ -6,7 +6,6 @@ extern "C" {
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_lcd_adapter/esp_lcd_adapter.h"
-#include "lvgl_runtime_adapter/lvgl_runtime_adapter.h"
 #include "touch_driver_gt911/touch_driver_gt911.h"
 }
 
@@ -25,13 +24,6 @@ static constexpr uint16_t   DISPLAY_WIDTH   = 480;
 static constexpr uint16_t   DISPLAY_HEIGHT  = 480;
 static constexpr gpio_num_t TOUCH_SDA_GPIO  = GPIO_NUM_19;
 static constexpr gpio_num_t TOUCH_SCL_GPIO  = GPIO_NUM_45;
-
-static lightinator::HardwareInitService* s_activeHardwareService = nullptr;
-
-static bool touch_read_cb(int16_t* x, int16_t* y)
-{
-    return (s_activeHardwareService != nullptr) ? s_activeHardwareService->readTouch(x, y) : false;
-}
 
 namespace lightinator {
 
@@ -78,7 +70,7 @@ HardwareCapabilities HardwareInitService::init(const HardwareInitOptions& option
     backlightTimeoutSeconds_ = options.backlightTimeoutSeconds;
     backlightAwake_ = true;
     backlightDimmed_ = false;
-    swallowWakeTouch_ = false;
+    wakeTouchGuard_ = {};
     lastTouchUs_ = esp_timer_get_time();
     tapCount_ = 0;
     lastTapTimeUs_ = 0;
@@ -144,8 +136,6 @@ HardwareCapabilities HardwareInitService::init(const HardwareInitOptions& option
 
     if (touch_driver_gt911_init(&touch_cfg) == ESP_OK) {
         touchInitialized_ = true;
-        s_activeHardwareService = this;
-        lvgl_runtime_adapter_set_touch_cb(touch_read_cb);
         ESP_LOGI(HW_TAG, "GT911 touch ready");
         caps.touchOk = true;
     } else {
@@ -157,11 +147,6 @@ HardwareCapabilities HardwareInitService::init(const HardwareInitOptions& option
 
 void HardwareInitService::shutdown()
 {
-    if (s_activeHardwareService == this) {
-        s_activeHardwareService = nullptr;
-        lvgl_runtime_adapter_set_touch_cb(nullptr);
-    }
-
     if (touchInitialized_) {
         touch_driver_gt911_deinit();
         touchInitialized_ = false;
@@ -186,7 +171,7 @@ void HardwareInitService::setBacklightTimeoutSeconds(int timeoutSeconds)
     if (!backlightAwake_ || backlightDimmed_) {
         backlightAwake_ = true;
         backlightDimmed_ = false;
-        swallowWakeTouch_ = false;
+        wakeTouchGuard_ = {};
         applyBacklightOutput(true);
     }
 }
@@ -229,12 +214,9 @@ bool HardwareInitService::readTouch(int16_t* x, int16_t* y)
         }
     }
 
-    if (swallowWakeTouch_) {
-        if (!pressed) {
-            swallowWakeTouch_ = false;
-        }
+    if (wakeTouchGuard_.isSuppressing()) {
         touchWasPressed_ = pressed;
-        return false;
+        return wakeTouchGuard_.accept(pressed);
     }
 
     if (backlightTimeoutSeconds_ >= 0 && backlightAwake_ && !backlightDimmed_ && !pressed && lastTouchUs_ > 0) {
@@ -249,7 +231,7 @@ bool HardwareInitService::readTouch(int16_t* x, int16_t* y)
         if (pressed) {
             backlightAwake_ = true;
             backlightDimmed_ = false;
-            swallowWakeTouch_ = true;
+            wakeTouchGuard_.suppressUntilRelease();
             lastTouchUs_ = nowUs;
             applyBacklightOutput(true);
         }
@@ -276,7 +258,6 @@ void HardwareInitService::applyBacklightOutput(bool enabled)
 
 void HardwareInitService::applyBacklightDimmed()
 {
-    // Fade to 50% of current brightness (dimmed state) over 250ms
     const uint32_t dimmedDuty = brightnessToDuty(DIMMED_DUTY_PERCENT);
     ledc_set_fade_with_time(BACKLIGHT_LEDC_MODE, BACKLIGHT_LEDC_CHANNEL, dimmedDuty, BACKLIGHT_FADE_DOWN_MS);
     ledc_fade_start(BACKLIGHT_LEDC_MODE, BACKLIGHT_LEDC_CHANNEL, LEDC_FADE_NO_WAIT);

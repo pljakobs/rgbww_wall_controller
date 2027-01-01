@@ -1,21 +1,40 @@
 #include "ui/AppNavigator.h"
+#include <SmingCore.h>
+
+namespace {
+
+inline uint32_t perfNowMs()
+{
+    return millis();
+}
+
+inline void logNavPerf(const char* label, uint32_t startedAtMs)
+{
+    debug_i("[ui-perf] %s took %lu ms", label, static_cast<unsigned long>(millis() - startedAtMs));
+}
+
+} // namespace
 
 namespace lightinator::ui {
 
 AppNavigator::AppNavigator(lv_obj_t* root, UiStateStore& state, core::HsvColor& currentColor,
                            const core::UiTheme& theme,
+                           std::function<void(const String&)> onSelectController,
+                           std::function<void(const String&)> onApplyPreset,
                            std::function<bool(const core::UiTheme&)> onSaveTheme,
                            std::function<std::vector<core::UiTheme>()> onThemeList,
                            std::function<void(const core::UiTheme&)> onApplyTheme,
-                           std::function<void(int&, int&)> onLoadSettings,
-                           std::function<bool(int, int)> onSaveSettings,
+                           std::function<void(int&, int&, bool&)> onLoadSettings,
+                           std::function<bool(int, int, bool)> onSaveSettings,
                            std::function<void(int)> onPreviewBrightness,
                            std::function<bool(const core::TouchCalibrationCapture&)> onSaveTouchCalibration)
         : root_(root),
           factory_(state, currentColor, theme,
                    std::move(onSaveTheme), std::move(onThemeList), std::move(onApplyTheme),
                    std::move(onLoadSettings), std::move(onSaveSettings), std::move(onPreviewBrightness),
-                   std::move(onSaveTouchCalibration))
+                   std::move(onSaveTouchCalibration)),
+          onSelectController_(std::move(onSelectController)),
+          onApplyPreset_(std::move(onApplyPreset))
 {
 }
 
@@ -27,6 +46,12 @@ void AppNavigator::clearRoot()
     // Notify unbind before destroying the screen.
     if (networkInfoScreen_ && onNetworkInfoScreenChanged_) {
         onNetworkInfoScreenChanged_(nullptr);
+    }
+    if (controllerSelectionScreen_ && onControllerSelectionScreenChanged_) {
+        onControllerSelectionScreenChanged_(nullptr);
+    }
+    if (presetsScreen_ && onPresetsScreenChanged_) {
+        onPresetsScreenChanged_(nullptr);
     }
     lv_obj_clean(root_);
 }
@@ -42,6 +67,8 @@ void AppNavigator::resetScreenInstances()
     colorPickerScreen_.reset();
     wifiConfigScreen_.reset();
     networkInfoScreen_.reset();
+    controllerSelectionScreen_.reset();
+    presetsScreen_.reset();
     themePreviewScreen_.reset();
     touchCalibrationScreen_.reset();
     settingsScreen_.reset();
@@ -51,29 +78,37 @@ void AppNavigator::resetScreenInstances()
 
 void AppNavigator::showMainScreen()
 {
+    const uint32_t t0 = perfNowMs();
     activeScreen_ = ActiveScreen::Main;
     clearRoot();
     resetScreenInstances();
     mainScreen_ = factory_.createMainScreen(
         [this]() { showColorPickerScreen(); },
         [this]() { showNetworkInfoScreen(); },
+        [this]() { showControllerSelectionScreen(); },
+        [this]() { showPresetsScreen(); },
         [this]() { showThemeSelectorScreen(); });
     mainScreen_->setOnOpenSettingsRequested([this]() { showSettingsScreen(); });
+    mainScreen_->setOnOpenMenuTestRequested([this]() { showMenuTestScreen(); });
     mainScreen_->mount(root_);
+    logNavPerf("nav->main", t0);
 }
 
 void AppNavigator::showColorPickerScreen()
 {
+    const uint32_t t0 = perfNowMs();
     activeScreen_ = ActiveScreen::ColorPicker;
     clearRoot();
     resetScreenInstances();
     colorPickerScreen_ = factory_.createColorPickerScreen(
         [this]() { showMainScreen(); });
     colorPickerScreen_->mount(root_);
+    logNavPerf("nav->color-picker", t0);
 }
 
 void AppNavigator::showNetworkInfoScreen()
 {
+    const uint32_t t0 = perfNowMs();
     activeScreen_ = ActiveScreen::NetworkInfo;
     clearRoot();
     resetScreenInstances();
@@ -83,15 +118,58 @@ void AppNavigator::showNetworkInfoScreen()
     if (onNetworkInfoScreenChanged_) {
         onNetworkInfoScreenChanged_(networkInfoScreen_.get());
     }
+    logNavPerf("nav->network-info", t0);
+}
+
+void AppNavigator::showControllerSelectionScreen()
+{
+    const uint32_t t0 = perfNowMs();
+    activeScreen_ = ActiveScreen::ControllerSelection;
+    clearRoot();
+    resetScreenInstances();
+    controllerSelectionScreen_ = factory_.createControllerSelectionScreen(
+        [this]() { showMainScreen(); },
+        [this](const String& controllerId) {
+            if (onSelectController_) {
+                onSelectController_(controllerId);
+            }
+        });
+    controllerSelectionScreen_->mount(root_);
+    if (onControllerSelectionScreenChanged_) {
+        onControllerSelectionScreenChanged_(controllerSelectionScreen_.get());
+    }
+    logNavPerf("nav->controller-selection", t0);
+}
+
+void AppNavigator::showPresetsScreen()
+{
+    const uint32_t t0 = perfNowMs();
+    activeScreen_ = ActiveScreen::Presets;
+    clearRoot();
+    resetScreenInstances();
+    presetsScreen_ = factory_.createPresetsScreen(
+        [this]() { showMainScreen(); },
+        [this](const String& presetId) {
+            if (onApplyPreset_) {
+                onApplyPreset_(presetId);
+            }
+        });
+    presetsScreen_->mount(root_);
+    if (onPresetsScreenChanged_) {
+        onPresetsScreenChanged_(presetsScreen_.get());
+    }
+    logNavPerf("nav->presets", t0);
 }
 
 void AppNavigator::showWifiConfigScreen()
 {
+    const uint32_t t0 = perfNowMs();
     activeScreen_ = ActiveScreen::WifiConfig;
     clearRoot();
     resetScreenInstances();
     wifiConfigScreen_ = factory_.createWifiConfigScreen();
     wifiConfigScreen_->mount(root_);
+    logNavPerf("nav->wifi-config", t0);
 }
 
 void AppNavigator::closeWifiConfigScreen()
@@ -106,6 +184,7 @@ void AppNavigator::showThemePreviewScreen()
 
 void AppNavigator::showThemeSelectorScreen()
 {
+    const uint32_t t0 = perfNowMs();
     activeScreen_ = ActiveScreen::ThemeSelector;
     clearRoot();
     resetScreenInstances();
@@ -115,11 +194,13 @@ void AppNavigator::showThemeSelectorScreen()
             showThemeEditorScreen(t, name);
         });
     themeSelectorScreen_->mount(root_);
+    logNavPerf("nav->theme-selector", t0);
 }
 
 void AppNavigator::showThemeEditorScreen(const core::UiTheme& themeToEdit,
                                           const String& suggestedName)
 {
+    const uint32_t t0 = perfNowMs();
     activeScreen_ = ActiveScreen::ThemeEditor;
     clearRoot();
     resetScreenInstances();
@@ -127,21 +208,25 @@ void AppNavigator::showThemeEditorScreen(const core::UiTheme& themeToEdit,
         themeToEdit, suggestedName,
         [this]() { showThemeSelectorScreen(); });
     themePreviewScreen_->mount(root_);
+    logNavPerf("nav->theme-editor", t0);
 }
 
 
 void AppNavigator::showMenuTestScreen()
 {
+    const uint32_t t0 = perfNowMs();
     activeScreen_ = ActiveScreen::MenuTest;
     clearRoot();
     resetScreenInstances();
     menuTestScreen_ = factory_.createMenuTestScreen(
         [this]() { showMainScreen(); });
     menuTestScreen_->mount(root_);
+    logNavPerf("nav->menu-test", t0);
 }
 
 void AppNavigator::showSettingsScreen()
 {
+    const uint32_t t0 = perfNowMs();
     activeScreen_ = ActiveScreen::Settings;
     clearRoot();
     resetScreenInstances();
@@ -149,16 +234,19 @@ void AppNavigator::showSettingsScreen()
         [this]() { showMainScreen(); },
         [this]() { showTouchCalibrationScreen(); });
     settingsScreen_->mount(root_);
+    logNavPerf("nav->settings", t0);
 }
 
 void AppNavigator::showTouchCalibrationScreen()
 {
+    const uint32_t t0 = perfNowMs();
     activeScreen_ = ActiveScreen::TouchCalibration;
     clearRoot();
     resetScreenInstances();
     touchCalibrationScreen_ = factory_.createTouchCalibrationScreen(
         [this]() { showSettingsScreen(); });
     touchCalibrationScreen_->mount(root_);
+    logNavPerf("nav->touch-calibration", t0);
 }
 screens::WifiConfigScreen* AppNavigator::wifiConfigScreen()
 {
@@ -179,6 +267,18 @@ void AppNavigator::setOnNetworkInfoScreenChanged(
     std::function<void(screens::NetworkInfoScreen*)> cb)
 {
     onNetworkInfoScreenChanged_ = std::move(cb);
+}
+
+void AppNavigator::setOnControllerSelectionScreenChanged(
+    std::function<void(screens::ControllerSelectionScreen*)> cb)
+{
+    onControllerSelectionScreenChanged_ = std::move(cb);
+}
+
+void AppNavigator::setOnPresetsScreenChanged(
+    std::function<void(screens::PresetsScreen*)> cb)
+{
+    onPresetsScreenChanged_ = std::move(cb);
 }
 
 void AppNavigator::setTheme(const core::UiTheme& theme)
@@ -216,6 +316,12 @@ void AppNavigator::remountActiveScreen()
         break;
     case ActiveScreen::NetworkInfo:
         showNetworkInfoScreen();
+        break;
+    case ActiveScreen::ControllerSelection:
+        showControllerSelectionScreen();
+        break;
+    case ActiveScreen::Presets:
+        showPresetsScreen();
         break;
     case ActiveScreen::WifiConfig:
         showWifiConfigScreen();

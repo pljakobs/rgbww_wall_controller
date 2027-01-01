@@ -1,0 +1,147 @@
+diff --git a/component.mk b/component.mk
+new file mode 100644
+index 0000000..29296c4
+--- /dev/null
++++ b/component.mk
+@@ -0,0 +1,14 @@
++## Sming component: lvglCpp C++ wrapper for LVGL 8.4.0.
++##
++## Most of the wrapper is header-only under src/, but PwdBox has a concrete
++## implementation in src/widgets/PwdBox.cpp so this component must participate
++## in the build.
++
++COMPONENT_SRCDIRS := src/widgets
++
++## Export the umbrella header plus nested widget/draw headers.
++COMPONENT_INCDIRS := . src src/widgets src/draw
++
++COMPONENT_DEPENDS := lvgl
++
++COMPONENT_SOC := esp32*
+diff --git a/src/widgets/Object.h b/src/widgets/Object.h
+index c8e2e2a..74cbacf 100644
+--- a/src/widgets/Object.h
++++ b/src/widgets/Object.h
+@@ -11,6 +11,11 @@
+ #include <stdlib.h>
+ #include "Style.h"
+ 
++#if defined(__GNUC__)
++#pragma GCC diagnostic push
++#pragma GCC diagnostic ignored "-Wconversion-null"
++#endif
++
+ 
+ namespace lvgl {
+ 	namespace widget {
+@@ -1432,6 +1437,7 @@ namespace lvgl {
+ 		 */
+ 			lv_res_t ScrollByRaw(lv_coord_t x, lv_coord_t y) {
+ 				_lv_obj_scroll_by_raw(_obj, x, y);
++				return LV_RES_OK;
+ 			}
+ 
+ 		/**
+@@ -1566,6 +1572,7 @@ namespace lvgl {
+ 		 */
+ 			static lv_res_t EventBase(const lv_obj_class_t *class_p, lv_event_t *e) {
+ 				lv_obj_event_base(class_p, e);
++				return LV_RES_OK;
+ 			}
+ 
+ 		/**
+@@ -1829,6 +1836,10 @@ namespace lvgl {
+ 	} /* namespace widget */
+ } /* namespace lvgl */
+ 
++#if defined(__GNUC__)
++#pragma GCC diagnostic pop
++#endif
++
+ #endif /* LVCPP_LVOBJ_H_ */
+ 
+ //Added by Sloeber 
+diff --git a/src/widgets/PwdBox.cpp b/src/widgets/PwdBox.cpp
+index 7ec0c41..1eb9445 100644
+--- a/src/widgets/PwdBox.cpp
++++ b/src/widgets/PwdBox.cpp
+@@ -98,11 +98,11 @@ lv_obj_t * lv_pwdbox_create(lv_obj_t * parent, bool changePwd) {
+     if(auto_parent) lv_obj_add_flag(obj, LV_PWDBOX_FLAG_AUTO_PARENT);
+ 
+     lv_obj_set_flex_flow(obj, LV_FLEX_FLOW_ROW_WRAP);
+-    lv_obj_set_style_pad_row(obj, 7, NULL);
+-    lv_obj_set_style_pad_column(obj, 7, NULL);
+-	lv_obj_set_style_pad_all(obj, 10, NULL);
+-	lv_obj_set_style_bg_color(obj, lv_palette_main(LV_PALETTE_LIGHT_BLUE), NULL);
+-	lv_obj_set_style_bg_opa(obj, 0xFFFFFFFF, NULL);
++    lv_obj_set_style_pad_row(obj, 7, 0);
++    lv_obj_set_style_pad_column(obj, 7, 0);
++	lv_obj_set_style_pad_all(obj, 10, 0);
++	lv_obj_set_style_bg_color(obj, lv_palette_main(LV_PALETTE_LIGHT_BLUE), 0);
++	lv_obj_set_style_bg_opa(obj, LV_OPA_COVER, 0);
+ 
+ 	pwdbox->text1 = lv_label_create(obj);
+ 	LV_ASSERT_NULL(pwdbox->text1);
+@@ -194,7 +194,7 @@ lv_obj_t * lv_pwdbox_create(lv_obj_t * parent, bool changePwd) {
+ 			lv_obj_t * kb = lv_event_get_target(e);
+ 			const char * btn_txt = lv_keyboard_get_btn_text(kb, lv_keyboard_get_selected_btn(kb));
+ 			if(btn_txt) {
+-				if(strcmp(btn_txt, LV_SYMBOL_OK) == NULL) {
++				if(strcmp(btn_txt, LV_SYMBOL_OK) == 0) {
+ 					if(chngPwd) {
+ 						if(lv_keyboard_get_textarea(kb) == pwdbox->textArea1) {
+ 							lv_keyboard_set_textarea(pwdbox->kbd, pwdbox->textArea2);
+@@ -208,11 +208,11 @@ lv_obj_t * lv_pwdbox_create(lv_obj_t * parent, bool changePwd) {
+ 							lv_obj_scroll_to_y(obj, 170, LV_ANIM_ON);
+ 						}
+ 					}
+-				} else if(strcmp(btn_txt, "AB") == NULL) {
++				} else if(strcmp(btn_txt, "AB") == 0) {
+ 					lv_keyboard_set_mode(pwdbox->kbd, LV_KEYBOARD_MODE_USER_2);
+ 					lv_textarea_del_char(lv_keyboard_get_textarea(kb));
+ 					lv_textarea_del_char(lv_keyboard_get_textarea(kb));
+-				} else if(strcmp(btn_txt, "ab") == NULL) {
++				} else if(strcmp(btn_txt, "ab") == 0) {
+ 					lv_keyboard_set_mode(pwdbox->kbd, LV_KEYBOARD_MODE_USER_1);
+ 					lv_textarea_del_char(lv_keyboard_get_textarea(kb));
+ 					lv_textarea_del_char(lv_keyboard_get_textarea(kb));
+@@ -233,9 +233,9 @@ lv_obj_t * lv_pwdbox_create(lv_obj_t * parent, bool changePwd) {
+ 	lv_obj_set_size(pwdbox->btns, btn_cnt * (2 * LV_DPI_DEF / 3), btn_h);
+ 	lv_obj_set_style_max_width(pwdbox->btns, lv_pct(100), 0);
+ 	lv_obj_add_flag(pwdbox->btns, LV_OBJ_FLAG_EVENT_BUBBLE);    /*To see the event directly on the pwd box*/
+-	lv_obj_set_style_pad_all(pwdbox->btns, 0, NULL);
+-	lv_obj_set_style_bg_color(pwdbox->btns, lv_palette_main(LV_PALETTE_LIGHT_BLUE), NULL);
+-	lv_obj_set_style_border_width(pwdbox->btns, 0, NULL);
++	lv_obj_set_style_pad_all(pwdbox->btns, 0, 0);
++	lv_obj_set_style_bg_color(pwdbox->btns, lv_palette_main(LV_PALETTE_LIGHT_BLUE), 0);
++	lv_obj_set_style_border_width(pwdbox->btns, 0, 0);
+ 
+ 	if(changePwd) {
+ 		lv_obj_set_y(obj, 0);
+diff --git a/src/widgets/Style.h b/src/widgets/Style.h
+index 33338ed..7481a9f 100644
+--- a/src/widgets/Style.h
++++ b/src/widgets/Style.h
+@@ -8,6 +8,11 @@
+ 
+ #include <lvgl.h>
+ 
++#if defined(__GNUC__)
++#pragma GCC diagnostic push
++#pragma GCC diagnostic ignored "-Wsign-compare"
++#endif
++
+ namespace lvgl {
+ 	namespace style {
+ 		class Prop {
+@@ -524,6 +529,10 @@ namespace lvgl {
+ 	};
+ } /* namespace lvgl */
+ 
++#if defined(__GNUC__)
++#pragma GCC diagnostic pop
++#endif
++
+ #endif
+ 
+ //Added by Sloeber 

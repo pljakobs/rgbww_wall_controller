@@ -9,9 +9,9 @@ ScreenFactory::ScreenFactory(UiStateStore& state, core::HsvColor& currentColor,
                              std::function<bool(const core::UiTheme&)> onSaveTheme,
                              std::function<std::vector<core::UiTheme>()> onThemeList,
                              std::function<void(const core::UiTheme&)> onApplyTheme,
-                             std::function<void(int&, int&)> onLoadSettings,
-                             std::function<bool(int, int)> onSaveSettings,
-                                                         std::function<void(int)> onPreviewBrightness,
+                             std::function<void(int&, int&, bool&)> onLoadSettings,
+                             std::function<bool(int, int, bool)> onSaveSettings,
+                             std::function<void(int)> onPreviewBrightness,
                              std::function<bool(const core::TouchCalibrationCapture&)> onSaveTouchCalibration)
         : state_(state),
           currentColor_(currentColor),
@@ -34,11 +34,15 @@ void ScreenFactory::setTheme(const core::UiTheme& theme)
 std::unique_ptr<screens::MainScreen> ScreenFactory::createMainScreen(
     std::function<void()> onOpenColorPicker,
     std::function<void()> onOpenNetworkInfo,
+    std::function<void()> onOpenControllerSelection,
+    std::function<void()> onOpenPresets,
     std::function<void()> onOpenThemePreview)
 {
     auto screen = std::make_unique<screens::MainScreen>(currentColor_, theme_);
     screen->setOnOpenColorPickerRequested(std::move(onOpenColorPicker));
     screen->setOnOpenNetworkInfoRequested(std::move(onOpenNetworkInfo));
+    screen->setOnOpenControllerSelectionRequested(std::move(onOpenControllerSelection));
+    screen->setOnOpenPresetsRequested(std::move(onOpenPresets));
     screen->setOnOpenThemePreviewRequested(std::move(onOpenThemePreview));
     screen->setWifiConnected(state_.wifiConnected());
     return screen;
@@ -61,6 +65,26 @@ std::unique_ptr<screens::NetworkInfoScreen> ScreenFactory::createNetworkInfoScre
     auto screen = std::make_unique<screens::NetworkInfoScreen>(theme_);
     screen->setOnCloseRequested(std::move(onClose));
     // Initial state is seeded by NetworkInfoPresenter::bind() after mount.
+    return screen;
+}
+
+std::unique_ptr<screens::ControllerSelectionScreen> ScreenFactory::createControllerSelectionScreen(
+    std::function<void()> onClose,
+    std::function<void(const String&)> onSelectController)
+{
+    auto screen = std::make_unique<screens::ControllerSelectionScreen>(theme_);
+    screen->setOnCloseRequested(std::move(onClose));
+    screen->setOnControllerSelected(std::move(onSelectController));
+    return screen;
+}
+
+std::unique_ptr<screens::PresetsScreen> ScreenFactory::createPresetsScreen(
+    std::function<void()> onClose,
+    std::function<void(const String&)> onPresetSelected)
+{
+    auto screen = std::make_unique<screens::PresetsScreen>(theme_);
+    screen->setOnCloseRequested(std::move(onClose));
+    screen->setOnPresetSelected(std::move(onPresetSelected));
     return screen;
 }
 
@@ -87,10 +111,11 @@ std::unique_ptr<screens::SettingsScreen> ScreenFactory::createSettingsScreen(
 
     int brightness = 80;
     int timeout = 30;
+    bool rsyslogEnabled = false;
     if (onLoadSettings_) {
-        onLoadSettings_(brightness, timeout);
+        onLoadSettings_(brightness, timeout, rsyslogEnabled);
     }
-    screen->setInitialValues(brightness, timeout);
+    screen->setInitialValues(brightness, timeout, rsyslogEnabled);
     screen->setOnSaveRequested(onSaveSettings_);
     screen->setOnBrightnessPreviewRequested(onPreviewBrightness_);
     screen->setOnOpenTouchCalibrationRequested(std::move(onOpenTouchCalibration));

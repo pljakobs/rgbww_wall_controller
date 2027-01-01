@@ -2,7 +2,35 @@
 
 #include <algorithm>
 
-void Controllers::addOrUpdate(uint32_t id, const String& name, const String& ip, int ttl)
+Controllers::HostType Controllers::hostTypeFromString(const String& value)
+{
+    if(value.equalsIgnoreCase(F("ALIAS")) || value.equalsIgnoreCase(F("leader")) || value.equalsIgnoreCase(F("group"))) {
+        return HostType::ALIAS;
+    }
+    if(value.equalsIgnoreCase(F("CONTROLLER")) || value.equalsIgnoreCase(F("host"))) {
+        return HostType::CONTROLLER;
+    }
+    if(value.equalsIgnoreCase(F("WALLPANEL")) || value.equalsIgnoreCase(F("wall_panel"))) {
+        return HostType::WALLPANEL;
+    }
+    return HostType::UNKNOWN;
+}
+
+String Controllers::hostTypeToString(HostType value)
+{
+    switch(value) {
+    case HostType::ALIAS:
+        return F("ALIAS");
+    case HostType::CONTROLLER:
+        return F("CONTROLLER");
+    case HostType::WALLPANEL:
+        return F("WALLPANEL");
+    default:
+        return F("UNKNOWN");
+    }
+}
+
+void Controllers::addOrUpdate(uint32_t id, const String& name, const String& ip, int ttl, HostType hostType)
 {
     if(id == 0) {
         return;
@@ -14,6 +42,7 @@ void Controllers::addOrUpdate(uint32_t id, const String& name, const String& ip,
         entry.id = id;
         entry.name = name;
         entry.ip = ip;
+        entry.hostType = hostType;
         entry.ttl = ttl;
         entry.online = ttl > 0;
         entries_.push_back(entry);
@@ -26,6 +55,9 @@ void Controllers::addOrUpdate(uint32_t id, const String& name, const String& ip,
     }
     if(ip.length() > 0) {
         it->ip = ip;
+    }
+    if(hostType != HostType::UNKNOWN) {
+        it->hostType = hostType;
     }
     it->ttl = ttl;
     it->online = ttl > 0;

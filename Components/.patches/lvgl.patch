@@ -1,0 +1,42 @@
+diff --git a/component.mk b/component.mk
+index 9cecdec..fffb0e2 100644
+--- a/component.mk
++++ b/component.mk
+@@ -4,6 +4,7 @@ COMPONENT_SRCDIRS := . \
+                   src \
+                   src/core \
+                   src/draw \
++                  src/draw/sw \
+                   src/extra \
+                   src/font \
+                   src/gpu \
+@@ -16,14 +17,19 @@ COMPONENT_SRCDIRS := . \
+                   src/extra/themes \
+                   src/extra/themes/basic \
+                   src/extra/themes/default \
++                  src/extra/widgets \
++                  src/extra/widgets/animimg \
+                   src/extra/widgets/calendar \
++                  src/extra/widgets/chart \
+                   src/extra/widgets/colorwheel \
+-                  src/extra/widgets \
+                   src/extra/widgets/imgbtn \
+                   src/extra/widgets/keyboard \
+                   src/extra/widgets/led \
+                   src/extra/widgets/list \
++                  src/extra/widgets/menu \
++                  src/extra/widgets/meter \
+                   src/extra/widgets/msgbox \
++                  src/extra/widgets/span \
+                   src/extra/widgets/spinbox \
+                   src/extra/widgets/spinner \
+                   src/extra/widgets/tabview \
+@@ -31,4 +37,8 @@ COMPONENT_SRCDIRS := . \
+                   src/extra/widgets/win
+ 
+ 
++# Sming uses COMPONENT_INCDIRS (not COMPONENT_ADD_INCLUDEDIRS)
++COMPONENT_INCDIRS := . src
++
++
+ COMPONENT_ADD_INCLUDEDIRS := $(COMPONENT_SRCDIRS) .

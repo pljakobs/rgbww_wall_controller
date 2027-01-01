@@ -1,14 +1,22 @@
 # rgbww_wall_panel
 
-LVGL-based wall panel firmware for ESP32-S3 (GUITION 4848S040) built with Sming.
+Sming-Graphics wall panel firmware for ESP32-S3 (GUITION 4848S040), built with
+Sming.
 
 ## Current State
 
-- UI is handwritten C++ (no EEZ-generated runtime wiring in the active path).
-- Navigation and screen construction are split across AppUi, AppNavigator, and ScreenFactory.
-- Network Info updates are event-driven and debounced.
-- Display settings and touch calibration persistence are handled by DisplaySettingsService.
-- Theme list/apply/save is backed by ConfigDB and AppData.
+- The active panel UI uses Sming-Graphics. The previous LVGL screens remain in
+  the repository for reference but are excluded from the firmware build.
+- Favorites is the startup page and is always shown after a reboot.
+- Lights is available from the header menu. Both pages currently show explicit
+  deferred-content states until controller discovery is implemented.
+- Tapping a menu item on release navigates only when the gesture starts and
+  ends on the same item.
+- Display dimming still uses the stored brightness and inactivity timeout. A
+  touch that wakes a dimmed panel is consumed until release, so it cannot also
+  select a menu item.
+- Browser-based Wi-Fi setup remains available at `/` or `/setup` on the panel's
+  local HTTP server.
 
 ## Build
 
@@ -29,46 +37,41 @@ make SMING_ARCH=Esp32
 
 Top-level composition starts in app/application.cpp:
 
-- Creates ConfigDB roots (AppConfig, AppData)
-- Builds AppUi, HardwareInitService, UiRuntimeService, AppWIFI, WifiConfigFlow, NetworkUiBinder
-- Loads persisted display settings and touch calibration
-- Initializes hardware
-- Initializes UI under UiRuntimeService lock discipline
-- Binds WiFi callbacks and synchronizes initial state to UI
+- Creates the AppConfig database and AppWIFI provisioning stack.
+- Loads persisted display brightness, timeout, and touch calibration.
+- Initializes PSRAM, the RGB display, GT911 touch input, and backlight.
+- Composes and renders the active Favorites/Lights scene with Sming-Graphics.
+- Starts the HTTP server after networking initialization.
 
 Detailed class relationships, event flows, and extension patterns are documented in framework.md.
 
 ## Where Things Live
 
-- App bootstrap and wiring: app/application.cpp
-- Hardware lifecycle: app/HardwareInitService.h, app/HardwareInitService.cpp
-- UI thread gateway: app/UiRuntimeService.h, app/UiRuntimeService.cpp
-- Display settings + calibration persistence: app/DisplaySettingsService.h, app/DisplaySettingsService.cpp
-- WiFi -> UI event binding: app/NetworkUiBinder.h, app/NetworkUiBinder.cpp
-- UI root facade: src/ui/AppUi.h, src/ui/AppUi.cpp
-- Navigation: src/ui/AppNavigator.h, src/ui/AppNavigator.cpp
-- Screen assembly: src/ui/ScreenFactory.h, src/ui/ScreenFactory.cpp
-- Canonical UI state store: src/ui/UiStateStore.h, src/ui/UiStateStore.cpp
-- Network presenter: src/ui/NetworkInfoPresenter.h, src/ui/NetworkInfoPresenter.cpp
-- Screen implementations: src/ui/screens/
-- UI scaffold generator: tools/ui_scaffold.py
-- Menu registry for generator: tools/ui_menus.json
+- App bootstrap, rendering, and HTTP wiring: `app/application.cpp`
+- Shell navigation model: `src/ui/WallPanelShell.h`
+- Hardware lifecycle and idle/wake behavior:
+  `app/HardwareInitService.h`, `app/HardwareInitService.cpp`
+- Browser Wi-Fi setup: `app/WallPanelApiServer.cpp`,
+  `app/WifiProvisioningPage.h`
+- Parked LVGL implementation: `src/ui/` (not part of the active build)
 
-## Adding UI Elements
+## Shell Navigation
 
-Two supported paths:
+The 480x480 panel retains the fixed 64px header and left-side menu layout.
+Favorites is the home page. Opening the header menu and tapping Lights switches
+to its placeholder page; selecting Favorites returns. The shell deliberately
+reports that controller and content data are deferred rather than presenting
+an apparently working empty menu.
 
-1. Manual path (recommended for non-trivial screens)
-- Add/modify screen class in src/ui/screens
-- Wire callbacks in ScreenFactory
-- Add route transition in AppNavigator
-- Expose trigger from existing screen (often MainScreen)
+Scene composition is owned by `app/application.cpp`. Rendering continues until
+Sming-Graphics completes every pass. If rendering or flush completion fails,
+the shell reports the failure and retains no success-shaped fallback UI.
 
-2. Generator-assisted path (fast scaffold)
-- Use tools/ui_scaffold.py to generate a screen and optional wiring stubs
-- Review and adjust generated code before commit
+Focused host-side behavior tests can be run with:
 
-See framework.md for concrete commands and step-by-step examples.
+```bash
+tests/run-host-tests.sh
+```
 
 ## Notes
 

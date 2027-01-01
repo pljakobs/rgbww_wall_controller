@@ -99,10 +99,20 @@ void AppWIFI::init()
 {
     debug_i("AppWIFI::init");
 
-    if(!WifiStation.isEnabled()) {
-        WifiStation.enable(true, true);
-    }
-    WifiStation.enable(true);
+    mdns_service_.setLogCollectorDiscoveredCallback([this](const String& host, uint16_t port) {
+        if(host.length() == 0) {
+            return;
+        }
+        if(host == last_log_collector_host_ && port == last_log_collector_port_) {
+            return;
+        }
+        last_log_collector_host_ = host;
+        last_log_collector_port_ = port;
+        debug_i("AppWIFI::init mdns collector update host=%s port=%u", host.c_str(), static_cast<unsigned>(port));
+        if(log_collector_discovered_callback_) {
+            log_collector_discovered_callback_(host, port);
+        }
+    });
 
     if(WifiAccessPoint.isEnabled()) {
         WifiAccessPoint.enable(false, true);
@@ -122,7 +132,6 @@ void AppWIFI::init()
                 networkUpdate.mdns.setName(sanitizeName(defaultName));
             }
         }
-        WifiAccessPoint.setIP(ap_ip_);
     }
 
     con_ctr_ = 0;
@@ -134,8 +143,11 @@ void AppWIFI::init()
     if(WifiStation.getSSID().length() == 0) {
         debug_i("AppWIFI::init no stored station SSID, starting AP");
         startAp();
-        scan(false);
         return;
+    }
+
+    if(!WifiStation.isEnabled()) {
+        WifiStation.enable(true, true);
     }
 
     {
@@ -160,12 +172,12 @@ void AppWIFI::init()
     broadcastWifiStatus(F("Connecting to WiFi"));
 }
 
-void AppWIFI::connect(String ssid, bool new_con)
+bool AppWIFI::connect(String ssid, bool new_con)
 {
-    connect(std::move(ssid), "", new_con);
+    return connect(std::move(ssid), "", new_con);
 }
 
-void AppWIFI::connect(String ssid, String pass, bool new_con)
+bool AppWIFI::connect(String ssid, String pass, bool new_con)
 {
     debug_i("AppWIFI::connect ssid=%s new=%d", ssid.c_str(), new_con);
 
@@ -173,9 +185,15 @@ void AppWIFI::connect(String ssid, String pass, bool new_con)
     new_connection_ = new_con;
     client_status_ = CONNECTION_STATUS::CONNECTING;
 
-    WifiStation.config(ssid, pass);
+    if(!WifiStation.config(ssid, pass)) {
+        client_status_ = CONNECTION_STATUS::ERROR;
+        client_err_msg_ = F("Failed to start WiFi connection");
+        broadcastWifiStatus(client_err_msg_);
+        return false;
+    }
     WifiStation.connect();
     broadcastWifiStatus(F("Connecting to WiFi"));
+    return true;
 }
 
 void AppWIFI::STADisconnect(const String& ssid, MacAddress bssid, WifiDisconnectReason reason)
@@ -211,6 +229,7 @@ void AppWIFI::STAConnected(const String& ssid, MacAddress bssid, uint8_t channel
     (void)bssid;
     (void)channel;
 
+    debug_i("WifiApp: station-connected callback entered");
     debug_i("AppWIFI::STAConnected SSID=%s", ssid.c_str());
 
     String deviceName = makeDefaultDeviceName();
@@ -221,7 +240,9 @@ void AppWIFI::STAConnected(const String& ssid, MacAddress bssid, uint8_t channel
         }
     }
 
+    debug_i("WifiApp: setting station hostname");
     WifiStation.setHostname(deviceName);
+    debug_i("WifiApp: station hostname set; updating ConfigDB");
 
     {
         AppConfig::Network network(cfg_);
@@ -230,12 +251,14 @@ void AppWIFI::STAConnected(const String& ssid, MacAddress bssid, uint8_t channel
         }
     }
 
+    debug_i("WifiApp: ConfigDB updated; setting mDNS hostname");
     {
         AppConfig::Network network(cfg_);
         const String host = network.mdns.getName().length() > 0 ? network.mdns.getName() : sanitizeName(deviceName);
         mdns_service_.setHostname(host);
     }
 
+    debug_i("WifiApp: mDNS hostname set; publishing connected status");
     client_status_ = CONNECTION_STATUS::CONNECTED;
     con_ctr_ = 0;
 
@@ -254,7 +277,7 @@ void AppWIFI::STAGotIP(IpAddress ip, IpAddress mask, IpAddress gateway)
         AppConfig::Network network(cfg_);
         const uint32_t id = static_cast<uint32_t>(system_get_chip_id());
         const String host = network.mdns.getName().length() > 0 ? network.mdns.getName() : makeDefaultDeviceName();
-        controllers_.addOrUpdate(id, host, ip.toString(), -1);
+        controllers_.addOrUpdate(id, host, ip.toString(), -1, Controllers::HostType::WALLPANEL);
     }
 
     if(new_connection_) {
@@ -295,18 +318,26 @@ void AppWIFI::startAp()
 {
     debug_i("AppWIFI::startAp");
 
-    if(!WifiAccessPoint.isEnabled()) {
+    const bool apWasEnabled = WifiAccessPoint.isEnabled();
+    debug_i("AppWIFI::startAp AP initially %s", apWasEnabled ? "enabled" : "disabled");
+    if(!apWasEnabled) {
+        debug_i("AppWIFI::startAp enabling AP interface");
         WifiAccessPoint.enable(true, false);
+        debug_i("AppWIFI::startAp AP interface enabled; applying address and config");
+        (void)WifiAccessPoint.setIP(ap_ip_);
 
         AppConfig::Network network(cfg_);
         const String ssid = network.ap.getSsid().length() ? network.ap.getSsid() : makeDefaultDeviceName();
         const String pass = network.ap.getPassword().length() ? network.ap.getPassword() : String(kDefaultApPassword);
 
         if(network.ap.getSecured()) {
-            WifiAccessPoint.config(ssid, pass, AUTH_WPA2_PSK);
+            debug_i("AppWIFI::startAp configuring secured AP ssid=%s", ssid.c_str());
+            (void)WifiAccessPoint.config(ssid, pass, AUTH_WPA2_PSK);
         } else {
-            WifiAccessPoint.config(ssid, "", AUTH_OPEN);
+            debug_i("AppWIFI::startAp configuring open AP ssid=%s", ssid.c_str());
+            (void)WifiAccessPoint.config(ssid, "", AUTH_OPEN);
         }
+        debug_i("AppWIFI::startAp AP configuration submitted");
     }
 
     dns_start_timer_.initializeMs(500, [this]() {
@@ -316,8 +347,10 @@ void AppWIFI::startAp()
             dns_start_timer_.stop();
         }
     }).start();
+    debug_i("AppWIFI::startAp DNS start timer armed");
 
     broadcastWifiStatus(F("AP started"));
+    debug_i("AppWIFI::startAp complete");
 }
 
 void AppWIFI::broadcastWifiStatus()

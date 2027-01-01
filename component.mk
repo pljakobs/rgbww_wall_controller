@@ -6,8 +6,8 @@ ESP_VARIANT := esp32s3
 
 ## Use explicit component search paths.
 ## Components are vendored as local submodules under Components/.
-## The esp-iot-solution LCD components (esp_lcd_st7701, esp_lcd_panel_io_additions)
-## are fetched as a sparse-clone under libs/esp-iot-solution.
+## Third-party submodule compatibility changes follow Sming's native patch flow
+## under Components/.patches.
 ## Optionally use GUITION-specific sdkconfig additions (for example OPI PSRAM).
 ## If sdkconfig.custom is absent we fall back to Sming defaults.
 ifneq (,$(wildcard $(CURDIR)/sdkconfig.custom))
@@ -18,24 +18,31 @@ HWCONFIG=partitions
 
 export COMPONENT_SEARCH_DIRS := \
     $(CURDIR)/Components \
-    $(CURDIR)/libs
+    $(CURDIR)/libs \
+    $(CURDIR)/../esp_rgbww_firmware/Components
+
 
 ESP_IOT_LCD_DIR := $(CURDIR)/Components/esp-iot-solution/components/display/lcd
 ifneq (,$(wildcard $(ESP_IOT_LCD_DIR)))
 export COMPONENT_SEARCH_DIRS += $(ESP_IOT_LCD_DIR)
 endif
 
-LVGL_RUNTIME_ADAPTER_DIR := $(if $(wildcard $(CURDIR)/Components/lvgl_runtime_adapter/component.mk),$(CURDIR)/Components/lvgl_runtime_adapter,$(CURDIR)/../lvgl_runtime_adapter)
+COMPONENT_DEPENDS := esp_lcd_adapter touch_driver_gt911 ConfigDB ArduinoJson6 MDNS LittleFS HuffmanCodec Sming-Graphics
 
-export COMPONENT_SEARCH_DIRS += \
-    $(LVGL_RUNTIME_ADAPTER_DIR)
+## Optional UDP syslog output; disabled while startup/network behavior is stabilized.
+APP_ENABLE_UDP_SYSLOG ?= 0
+COMPONENT_CFLAGS += -DAPP_ENABLE_UDP_SYSLOG=$(APP_ENABLE_UDP_SYSLOG)
+COMPONENT_RELINK_VARS += APP_ENABLE_UDP_SYSLOG
 
-COMPONENT_DEPENDS := esp_lcd_adapter touch_driver_gt911 lvglCpp ConfigDB ArduinoJson6 MDNS LittleFS
+# Keep make gdb robust across USB serial adapters.
+COM_SPEED_GDB ?= 115200
 
-## esp_lcd and esp_psram are added to the Sming SDK_COMPONENTS list in
-## /opt/sming/Sming/Arch/Esp32/Components/esp32/component.mk so they are
-## built as part of the shared SDK build.  EXTRA_LIBS ensures they land
-## inside --start-group / --end-group in the final link step.
+
+## App-local SDK component selection required by RGB-panel display stack.
+SDK_COMPONENTS += esp_lcd esp_psram
+
+## EXTRA_LIBS ensures they land inside --start-group / --end-group in
+## the final link step.
 EXTRA_LIBS := esp_lcd esp_psram
 NUM_JOBS := $(shell echo $(($(nproc) + 2)))
 MAKEFLAGS += -j$(NUM_JOBS)
@@ -58,13 +65,22 @@ ifneq (,$(SUPPORTED_ARCH))
 endif
 
 COMPONENT_SRCDIRS := \
-    app \
     src \
-    src/ui \
-    src/ui/core \
-    src/ui/widgets \
-    src/ui/screens \
     src/Arch/$(SMING_ARCH)
 
+# Legacy LVGL screens/workflows are intentionally preserved in src/ui for reference
+# but excluded from this branch's active build while Sming-Graphics migration is in progress.
+COMPONENT_SRCFILES := \
+    app/application.cpp \
+    app/networking.cpp \
+    app/controllers.cpp \
+    app/mdnsHandler.cpp \
+    app/HardwareInitService.cpp \
+    app/WallPanelApiServer.cpp \
+    app/DriverFramebufferImage.cpp \
+    src/ui/WallPanelShell.cpp
+
 COMPONENT_INCDIRS := \
-    $(COMPONENT_SRCDIRS)
+    include \
+    $(COMPONENT_SRCDIRS) \
+    $(IDF_PATH)/components/esp_psram/include

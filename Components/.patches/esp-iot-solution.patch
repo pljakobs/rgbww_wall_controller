@@ -1,0 +1,119 @@
+diff --git a/components/display/lcd/esp_lcd_panel_io_additions/component.mk b/components/display/lcd/esp_lcd_panel_io_additions/component.mk
+new file mode 100644
+index 00000000..d4c8b00f
+--- /dev/null
++++ b/components/display/lcd/esp_lcd_panel_io_additions/component.mk
+@@ -0,0 +1,10 @@
++## Sming wrapper for esp_lcd_panel_io_additions (ESP-IDF component)
++
++COMPONENT_SRCDIRS := .
++COMPONENT_INCDIRS := include
++
++# Pull in ESP-IDF LCD and io_expander headers required by this component.
++COMPONENT_CFLAGS += \
++	-I$(IDF_PATH)/components/esp_lcd/include \
++	-I$(IDF_PATH)/components/esp_lcd/interface \
++	-I$(PROJECT_DIR)/Components/esp-iot-solution/components/expander/io_expander/include
+diff --git a/components/display/lcd/esp_lcd_panel_io_additions/esp_lcd_panel_io_3wire_spi.c b/components/display/lcd/esp_lcd_panel_io_additions/esp_lcd_panel_io_3wire_spi.c
+index 1469bf03..1566c853 100644
+--- a/components/display/lcd/esp_lcd_panel_io_additions/esp_lcd_panel_io_3wire_spi.c
++++ b/components/display/lcd/esp_lcd_panel_io_additions/esp_lcd_panel_io_3wire_spi.c
+@@ -15,6 +15,13 @@
+ 
+ #include "esp_lcd_panel_io_additions.h"
+ 
++/* Sming Make builds do not generate package-manager version defines. */
++#ifndef ESP_LCD_PANEL_IO_ADDITIONS_VER_MAJOR
++#define ESP_LCD_PANEL_IO_ADDITIONS_VER_MAJOR 1
++#define ESP_LCD_PANEL_IO_ADDITIONS_VER_MINOR 0
++#define ESP_LCD_PANEL_IO_ADDITIONS_VER_PATCH 0
++#endif
++
+ #define LCD_CMD_BYTES_MAX       (sizeof(uint32_t))  // Maximum number of bytes for LCD command
+ #define LCD_PARAM_BYTES_MAX     (sizeof(uint32_t))  // Maximum number of bytes for LCD parameter
+ 
+diff --git a/components/display/lcd/esp_lcd_st7701/component.mk b/components/display/lcd/esp_lcd_st7701/component.mk
+new file mode 100644
+index 00000000..e6dd4471
+--- /dev/null
++++ b/components/display/lcd/esp_lcd_st7701/component.mk
+@@ -0,0 +1,10 @@
++## Sming wrapper for esp_lcd_st7701 (ESP-IDF component)
++
++COMPONENT_SRCDIRS := .
++COMPONENT_INCDIRS := include priv_include
++
++# Pull in headers used by upstream driver sources.
++COMPONENT_CFLAGS += \
++	-I$(IDF_PATH)/components/esp_lcd/include \
++	-I$(IDF_PATH)/components/esp_lcd/interface \
++	-I$(IDF_PATH)/components/esp_psram/include
+diff --git a/components/display/lcd/esp_lcd_st7701/esp_lcd_st7701.c b/components/display/lcd/esp_lcd_st7701/esp_lcd_st7701.c
+index 85ee6fe3..c775ab4f 100644
+--- a/components/display/lcd/esp_lcd_st7701/esp_lcd_st7701.c
++++ b/components/display/lcd/esp_lcd_st7701/esp_lcd_st7701.c
+@@ -11,6 +11,13 @@
+ #include "esp_lcd_st7701_interface.h"
+ #include "esp_lcd_st7701.h"
+ 
++/* Sming Make builds do not generate package-manager version defines. */
++#ifndef ESP_LCD_ST7701_VER_MAJOR
++#define ESP_LCD_ST7701_VER_MAJOR 2
++#define ESP_LCD_ST7701_VER_MINOR 0
++#define ESP_LCD_ST7701_VER_PATCH 2
++#endif
++
+ static const char *TAG = "st7701";
+ 
+ esp_err_t esp_lcd_new_panel_st7701(const esp_lcd_panel_io_handle_t io, const esp_lcd_panel_dev_config_t *panel_dev_config,
+diff --git a/components/expander/io_expander/include/esp_io_expander.h b/components/expander/io_expander/include/esp_io_expander.h
+new file mode 100644
+index 00000000..e3ea9ff4
+--- /dev/null
++++ b/components/expander/io_expander/include/esp_io_expander.h
+@@ -0,0 +1,45 @@
++/*
++ * Local compatibility shim for projects that only use GPIO mode in
++ * esp_lcd_panel_io_additions (io_expander handle is always NULL).
++ */
++
++#pragma once
++
++#include <stdint.h>
++#include "esp_err.h"
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++typedef void* esp_io_expander_handle_t;
++typedef uint32_t esp_io_expander_pin_num_t;
++
++typedef enum {
++    IO_EXPANDER_INPUT = 0,
++    IO_EXPANDER_OUTPUT = 1,
++} esp_io_expander_dir_t;
++
++static inline esp_err_t esp_io_expander_set_dir(esp_io_expander_handle_t handle,
++                                                 uint32_t pin_mask,
++                                                 esp_io_expander_dir_t dir)
++{
++    (void)handle;
++    (void)pin_mask;
++    (void)dir;
++    return ESP_ERR_NOT_SUPPORTED;
++}
++
++static inline esp_err_t esp_io_expander_set_level(esp_io_expander_handle_t handle,
++                                                   uint32_t pin_mask,
++                                                   uint32_t level)
++{
++    (void)handle;
++    (void)pin_mask;
++    (void)level;
++    return ESP_ERR_NOT_SUPPORTED;
++}
++
++#ifdef __cplusplus
++}
++#endif

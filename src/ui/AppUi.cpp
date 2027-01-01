@@ -9,7 +9,9 @@ namespace lightinator::ui {
 AppUi::~AppUi() = default;
 
 AppUi::AppUi()
-    : networkInfoPresenter_(state_)
+    : networkInfoPresenter_(state_),
+      controllerSelectionPresenter_(state_),
+      presetsPresenter_(state_)
 {
 }
 
@@ -35,20 +37,25 @@ bool AppUi::init()
 
     currentColor_ = core::clampHsv(currentColor_);
     navigator_ = std::make_unique<AppNavigator>(
-        root_, state_, currentColor_, theme_, onThemeSaveRequested_, onThemeListRequested_,
+        root_, state_, currentColor_, theme_, onControllerSelectedRequested_, onPresetSelectedRequested_,
+        onThemeSaveRequested_, onThemeListRequested_,
         [this](const core::UiTheme& theme) {
-            setTheme(theme);
+            // Callback may come from screen-owned storage that gets invalidated
+            // by setTheme() remounting screens, so copy before applying.
+            core::UiTheme selectedTheme = theme;
             // Persist only concrete theme selections (selector apply).
             // Editor live preview may emit themes with empty ids.
-            if (onThemeApplyRequested_ && theme.id.length() != 0) {
-                onThemeApplyRequested_(theme);
+            if (onThemeApplyRequested_ && selectedTheme.id.length() != 0) {
+                onThemeApplyRequested_(selectedTheme);
             }
+            setTheme(selectedTheme);
         },
-        onSettingsLoadRequested_ ? onSettingsLoadRequested_ : [](int& brightness, int& timeout) {
+        onSettingsLoadRequested_ ? onSettingsLoadRequested_ : [](int& brightness, int& timeout, bool& rsyslogEnabled) {
             brightness = lightinator::policy::kDefaultBrightnessPercent;
             timeout = lightinator::policy::kDefaultBacklightTimeoutSeconds;
+            rsyslogEnabled = false;
         },
-        onSettingsSaveRequested_ ? onSettingsSaveRequested_ : [](int, int) {
+        onSettingsSaveRequested_ ? onSettingsSaveRequested_ : [](int, int, bool) {
             return true;
         },
         onBrightnessPreviewRequested_,
@@ -61,6 +68,14 @@ bool AppUi::init()
     navigator_->setOnNetworkInfoScreenChanged(
         [this](screens::NetworkInfoScreen* screen) {
             networkInfoPresenter_.bind(screen);
+        });
+    navigator_->setOnControllerSelectionScreenChanged(
+        [this](screens::ControllerSelectionScreen* screen) {
+            controllerSelectionPresenter_.bind(screen);
+        });
+    navigator_->setOnPresetsScreenChanged(
+        [this](screens::PresetsScreen* screen) {
+            presetsPresenter_.bind(screen);
         });
     navigator_->showMainScreen();
     initialized_ = true;
@@ -98,12 +113,12 @@ void AppUi::setOnThemeApplyRequested(std::function<void(const core::UiTheme&)> c
     onThemeApplyRequested_ = std::move(callback);
 }
 
-void AppUi::setOnSettingsLoadRequested(std::function<void(int&, int&)> callback)
+void AppUi::setOnSettingsLoadRequested(std::function<void(int&, int&, bool&)> callback)
 {
     onSettingsLoadRequested_ = std::move(callback);
 }
 
-void AppUi::setOnSettingsSaveRequested(std::function<bool(int, int)> callback)
+void AppUi::setOnSettingsSaveRequested(std::function<bool(int, int, bool)> callback)
 {
     onSettingsSaveRequested_ = std::move(callback);
 }
@@ -116,6 +131,16 @@ void AppUi::setOnBrightnessPreviewRequested(std::function<void(int)> callback)
 void AppUi::setOnTouchCalibrationSaveRequested(std::function<bool(const core::TouchCalibrationCapture&)> callback)
 {
     onTouchCalibrationSaveRequested_ = std::move(callback);
+}
+
+void AppUi::setOnControllerSelectedRequested(std::function<void(const String&)> callback)
+{
+    onControllerSelectedRequested_ = std::move(callback);
+}
+
+void AppUi::setOnPresetSelectedRequested(std::function<void(const String&)> callback)
+{
+    onPresetSelectedRequested_ = std::move(callback);
 }
 
 void AppUi::showWifiConfigScreen()
@@ -155,6 +180,51 @@ void AppUi::setNeighbours(const std::vector<screens::NetworkInfoScreen::Neighbou
     }
     // Delegate neighbour list rendering to the presenter.
     networkInfoPresenter_.onNeighboursChanged();
+}
+
+void AppUi::setControllers(const std::vector<UiStateStore::ControllerViewModel>& controllers)
+{
+    if (!state_.setControllers(controllers)) {
+        return;
+    }
+    controllerSelectionPresenter_.onControllersChanged();
+    presetsPresenter_.onControllersChanged();
+}
+
+void AppUi::setSelectedControllerId(const String& selectedControllerId)
+{
+    if (!state_.setSelectedControllerId(selectedControllerId)) {
+        return;
+    }
+    controllerSelectionPresenter_.onSelectionChanged();
+    presetsPresenter_.onSelectionChanged();
+}
+
+void AppUi::setGroups(const std::vector<UiStateStore::GroupViewModel>& groups)
+{
+    state_.setGroups(groups);
+}
+
+void AppUi::setScenes(const std::vector<UiStateStore::SceneViewModel>& scenes)
+{
+    state_.setScenes(scenes);
+}
+
+void AppUi::setPresets(const std::vector<UiStateStore::PresetViewModel>& presets)
+{
+    if (!state_.setPresets(presets)) {
+        return;
+    }
+    presetsPresenter_.onPresetsChanged();
+}
+
+void AppUi::setControllerSyncState(bool inProgress, bool succeeded, const String& lastError, bool activeControllerOnline)
+{
+    if (!state_.setSyncState(inProgress, succeeded, lastError, activeControllerOnline)) {
+        return;
+    }
+    controllerSelectionPresenter_.onSyncStateChanged();
+    presetsPresenter_.onSyncStateChanged();
 }
 
 } // namespace lightinator::ui

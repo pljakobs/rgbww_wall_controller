@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "AppPolicy.h"
+#include "WakeTouchGuard.h"
 
 namespace lightinator {
 
@@ -48,13 +49,22 @@ public:
 
 private:
     void applyBacklightOutput(bool enabled);
+    void applyBacklightDimmed();
 
     int brightnessPercent_ = 80;
     int backlightTimeoutSeconds_ = 30;
     bool backlightAwake_ = true;
-    bool swallowWakeTouch_ = false;
+    bool backlightDimmed_ = false;
     int64_t lastTouchUs_ = 0;
     bool touchInitialized_ = false;
+    ui::WakeTouchGuard wakeTouchGuard_;
+
+    // Triple-tap boost: detect 3 taps within 500ms, boost to 80% for 5 seconds
+    int tapCount_ = 0;
+    int64_t lastTapTimeUs_ = 0;
+    int64_t boostEndTimeUs_ = 0;
+    int savedBrightnessPercent_ = 80;
+    bool touchWasPressed_ = false;
 };
 
 } // namespace lightinator

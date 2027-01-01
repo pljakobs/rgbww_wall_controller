@@ -13,7 +13,9 @@
 #include "ui/ScreenFactory.h"
 #include "ui/screens/MainScreen.h"
 #include "ui/screens/ColorPickerScreen.h"
+#include "ui/screens/ControllerSelectionScreen.h"
 #include "ui/screens/NetworkInfoScreen.h"
+#include "ui/screens/PresetsScreen.h"
 #include "ui/screens/ThemePreviewScreen.h"
 #include "ui/screens/ThemeSelectorScreen.h"
 #include "ui/screens/WifiConfigScreen.h"
@@ -34,17 +36,21 @@ class AppNavigator {
 public:
     AppNavigator(lv_obj_t* root, UiStateStore& state, core::HsvColor& currentColor,
                  const core::UiTheme& theme,
+                 std::function<void(const String&)> onSelectController,
+                 std::function<void(const String&)> onApplyPreset,
                  std::function<bool(const core::UiTheme&)> onSaveTheme,
                  std::function<std::vector<core::UiTheme>()> onThemeList,
                  std::function<void(const core::UiTheme&)> onApplyTheme,
-                 std::function<void(int&, int&)> onLoadSettings,
-                 std::function<bool(int, int)> onSaveSettings,
+                 std::function<void(int&, int&, bool&)> onLoadSettings,
+                 std::function<bool(int, int, bool)> onSaveSettings,
                  std::function<void(int)> onPreviewBrightness,
                  std::function<bool(const core::TouchCalibrationCapture&)> onSaveTouchCalibration);
 
     void showMainScreen();
     void showColorPickerScreen();
     void showNetworkInfoScreen();
+    void showControllerSelectionScreen();
+    void showPresetsScreen();
     void showWifiConfigScreen();
     void closeWifiConfigScreen();
     void showThemePreviewScreen();
@@ -66,6 +72,10 @@ public:
     /// the screen is shown, or nullptr when it is hidden (navigated away).
     void setOnNetworkInfoScreenChanged(
         std::function<void(screens::NetworkInfoScreen*)> cb);
+    void setOnControllerSelectionScreenChanged(
+        std::function<void(screens::ControllerSelectionScreen*)> cb);
+    void setOnPresetsScreenChanged(
+        std::function<void(screens::PresetsScreen*)> cb);
 
 private:
     enum class ActiveScreen {
@@ -73,6 +83,8 @@ private:
         Main,
         ColorPicker,
         NetworkInfo,
+        ControllerSelection,
+        Presets,
         WifiConfig,
         ThemePreview,
         ThemeSelector,
@@ -93,6 +105,8 @@ private:
     std::unique_ptr<screens::ColorPickerScreen>    colorPickerScreen_;
     std::unique_ptr<screens::WifiConfigScreen>     wifiConfigScreen_;
     std::unique_ptr<screens::NetworkInfoScreen>    networkInfoScreen_;
+    std::unique_ptr<screens::ControllerSelectionScreen> controllerSelectionScreen_;
+    std::unique_ptr<screens::PresetsScreen> presetsScreen_;
     std::unique_ptr<screens::ThemePreviewScreen>   themePreviewScreen_;
     std::unique_ptr<screens::TouchCalibrationScreen> touchCalibrationScreen_;
     std::unique_ptr<screens::SettingsScreen>         settingsScreen_;
@@ -101,6 +115,10 @@ private:
     std::unique_ptr<screens::MenuTestScreen>         menuTestScreen_;
 
     std::function<void(screens::NetworkInfoScreen*)> onNetworkInfoScreenChanged_;
+    std::function<void(screens::ControllerSelectionScreen*)> onControllerSelectionScreenChanged_;
+    std::function<void(screens::PresetsScreen*)> onPresetsScreenChanged_;
+    std::function<void(const String&)> onSelectController_;
+    std::function<void(const String&)> onApplyPreset_;
     ActiveScreen activeScreen_ = ActiveScreen::None;
 };
 

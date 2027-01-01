@@ -3,5 +3,20 @@ CONFIG_ESPTOOLPY_FLASHSIZE="16MB"
 
 # Required by RGB LCD drivers pulled in via Sming's esp32 component list.
 CONFIG_SPIRAM=y
+# Flash mode and PSRAM mode are independent; the JC4848S040 module uses OPI PSRAM.
 CONFIG_SPIRAM_MODE_OCT=y
 CONFIG_SPIRAM_SPEED_80M=y
+# Probe explicitly so a missing or incompatible chip does not abort at boot.
+CONFIG_SPIRAM_BOOT_INIT=n
+
+# Dual-core policy: keep system/network on CPU0 and reserve CPU1 for LVGL.
+CONFIG_FREERTOS_UNICORE=n
+CONFIG_ESP_MAIN_TASK_AFFINITY=0x0
+CONFIG_LWIP_TCPIP_TASK_AFFINITY=0x0
+# Wi-Fi connection callbacks do ConfigDB and mDNS work on the event-loop task.
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=4096
+
+# CONFIG_ESP_SYSTEM_PANIC_GDBSTUB=y is set by Sming when ENABLE_GDB=1 (see component.mk).
+# Explicitly disable runtime gdbstub: Sming's debug sdkconfig.defaults enables it, but
+# live-attach over serial doesn't work reliably with VS Code MIEngine. Crash-halt only.
+CONFIG_ESP_SYSTEM_GDBSTUB_RUNTIME=n
